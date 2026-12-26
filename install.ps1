@@ -1,6 +1,6 @@
 # Installs Ragnarok voice agent on Windows and puts a shortcut on the Desktop.
 #   powershell -ExecutionPolicy Bypass -File install.ps1              # install
-#   powershell -ExecutionPolicy Bypass -File install.ps1 -Startup     # also start listening at sign-in
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -Startup     # also listen in the background from sign-in
 param([switch]$Startup, [switch]$SkipModels, [string]$Model = "llama3.1:8b")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -31,14 +31,16 @@ if (-not [Environment]::GetEnvironmentVariable("RAGNAROK_HOME", "User")) {
     [Environment]::SetEnvironmentVariable("RAGNAROK_HOME", (Join-Path $PSScriptRoot "data"), "User")
 }
 
-function New-Shortcut($folder, $arguments) {
+function New-Shortcut($folder, $arguments, $window = 1) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $folder "Ragnarok Voice.lnk"))
     $link.TargetPath = Join-Path $PSScriptRoot ".venv\Scripts\ragnarok.exe"
     $link.Arguments = $arguments
     $link.WorkingDirectory = $PSScriptRoot
+    $link.WindowStyle = $window      # 7 = start minimized
     $link.Save()
 }
 New-Shortcut ([Environment]::GetFolderPath("Desktop")) "voice"
-if ($Startup) { New-Shortcut ([Environment]::GetFolderPath("Startup")) "voice --wake" }
+# Wake word: a minimized window at sign-in. It stays reachable on the taskbar for typed approvals.
+if ($Startup) { New-Shortcut ([Environment]::GetFolderPath("Startup")) "voice --wake" 7 }
 
 Write-Host "Done. Double-click 'Ragnarok Voice' on your Desktop."
