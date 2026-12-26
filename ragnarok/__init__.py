@@ -1,2 +1,2 @@
 """Ragnarok: a sovereign, always-on personal AI agent (local Ollama only)."""
-__version__ = "0.7.0"
+__version__ = "0.8.0"

@@ -7,6 +7,7 @@ from pathlib import Path
 class Config:
     ollama_url: str = os.environ.get("OLLAMA_URL", "http://localhost:11434")
     chat_model: str = os.environ.get("RAGNAROK_CHAT_MODEL", "llama3.1:8b")
+    vision_model: str = os.environ.get("RAGNAROK_VISION_MODEL", "qwen2.5vl:3b")   # reads your screen
     embed_model: str = os.environ.get("RAGNAROK_EMBED_MODEL", "nomic-embed-text")
     timeout: float = float(os.environ.get("RAGNAROK_TIMEOUT", "600"))      # seconds to wait for one model reply
     keep_alive: str = os.environ.get("RAGNAROK_KEEP_ALIVE", "30m")         # keep the model loaded between requests

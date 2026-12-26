@@ -1,7 +1,7 @@
 # Installs Ragnarok voice agent on Windows and puts a shortcut on the Desktop.
 #   powershell -ExecutionPolicy Bypass -File install.ps1              # install
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Startup     # also listen in the background from sign-in
-param([switch]$Startup, [switch]$SkipModels, [string]$Model = "llama3.1:8b")
+param([switch]$Startup, [switch]$SkipModels, [switch]$NoVision, [string]$Model = "llama3.1:8b")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -20,9 +20,10 @@ if (-not $SkipModels) {
     if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
         throw "Ollama is missing. Install it from https://ollama.com/download and run this again."
     }
-    Write-Host "Downloading models (about 5 GB the first time)..."
+    Write-Host "Downloading models (about 8 GB the first time, 5 GB with -NoVision)..."
     ollama pull $Model; Check "Downloading $Model"
     ollama pull nomic-embed-text; Check "Downloading nomic-embed-text"
+    if (-not $NoVision) { ollama pull qwen2.5vl:3b; Check "Downloading qwen2.5vl:3b" }
     if ($Model -ne "llama3.1:8b") { [Environment]::SetEnvironmentVariable("RAGNAROK_CHAT_MODEL", $Model, "User") }
 }
 
