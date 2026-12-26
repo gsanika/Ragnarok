@@ -11,3 +11,12 @@ jobs:
         with: { python-version: "${{ matrix.python-version }}" }
       - run: pip install -e ".[dev,fast]"
       - run: pytest -q
+  voice-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev,voice]"
+      - run: pytest -q tests/test_voice.py
+      - run: python -c "import faster_whisper, sounddevice, pyttsx3; from ragnarok import desktop; print(desktop.system_status())"

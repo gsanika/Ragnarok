@@ -35,6 +35,30 @@ Env: `OLLAMA_URL`, `RAGNAROK_CHAT_MODEL`, `RAGNAROK_EMBED_MODEL`, `RAGNAROK_HOME
 - **Docker:** `docker build -t ragnarok . && docker run -d -v ragnarok-data:/data -p 127.0.0.1:8765:8765 ragnarok` (reaches host Ollama via `host.docker.internal`).
 - The UI link with its per-run token is printed at startup. Notifications go to `data/notifications.jsonl`.
 
+## Voice agent
+
+Talk to Ragnarok and let it do things on your laptop. Speech recognition (Whisper) and the spoken replies run locally.
+
+```
+pip install -e ".[voice,fast]"
+ragnarok voice            # press Enter, speak
+ragnarok voice --wake     # hands-free: "Ragnarok, open notepad"
+ragnarok voice --text     # type instead, to test without a microphone
+```
+
+| Say | What happens |
+|---|---|
+| "open chrome", "open youtube.com" | opens the app or site |
+| "search for python internships" | searches in your browser |
+| "find file resume" | searches your user folders |
+| "volume down", "next song" | media keys (Windows) |
+| "battery status", "take a screenshot", "lock the screen" | does it |
+| "close notepad" | asks you to confirm first |
+| anything else, e.g. "add a task to revise DBMS tomorrow" | the local model picks the tools |
+
+Sending mail, deleting and running code must be confirmed by typing `yes`. There is no skill for running arbitrary commands.
+Built for Windows; opening apps, sites and files also has macOS and Linux paths. The first run downloads the Whisper model.
+
 ## Architecture
 
 ```
