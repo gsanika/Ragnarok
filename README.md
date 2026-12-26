@@ -57,6 +57,7 @@ ragnarok voice --text     # type instead, to test without a microphone
 | "volume down", "next song" | media keys (Windows) |
 | "remind me in 20 minutes to stretch", "remind me to call mom at 6 pm" | says it aloud when due (while voice mode is running) |
 | "study mode", "break time", "good night" | runs a routine; edit `data/routines.json` to change them |
+| "when I say project time, open vs code then open github.com" | learns a new command after you say confirm; "forget project time" removes it |
 | "what's on today" | tasks, calendar and today's reminders |
 | "sarcastic mode", "viking mode", "filmy mode", "normal mode" | jokes after successful commands |
 | "roast me" | the local model jokes about your tasks |

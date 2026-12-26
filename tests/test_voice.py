@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from ragnarok import desktop
-from ragnarok.helpers import Personality, Reminders, parse_reminder
+from ragnarok.helpers import Personality, Reminders, parse_reminder, parse_teaching
 from ragnarok.permissions import Policy
 from ragnarok.skills import SkillRegistry
 from ragnarok.voice import WAKE, VoiceAgent, quick_command
@@ -133,3 +133,26 @@ def test_routine_and_personality():
     assert agent.rt.ran == []
     assert agent.handle("viking mode").startswith("Viking mode on.")
     assert Personality(agent.data_dir).mode == "viking"
+
+
+def test_parse_teaching():
+    said = "When I say project time, open VS Code, then open github.com and search for rock and roll."
+    assert parse_teaching(said) == (
+        "project time", ["open VS Code", "open github.com", "search for rock and roll"])
+    assert parse_teaching("when I say hello") is None
+
+
+def test_teach_run_and_forget():
+    agent = VoiceAgent(Runtime(), lambda: "confirm", lambda t: None)
+    assert agent.handle("When I say wrap up, close notepad").startswith("Learned")
+    assert agent.rt.ran == []                      # teaching never runs the steps
+    agent.handle("wrap up")
+    assert agent.rt.ran == ["notepad"]
+    assert agent.handle("forget wrap up") == "Forgot 'wrap up'."
+    assert agent.handle("wrap up") == "model: wrap up"
+
+
+def test_teaching_rejects_unknown_steps_and_needs_confirmation():
+    agent = VoiceAgent(Runtime(), lambda: "no", lambda t: None)
+    assert "don't understand" in agent.handle("when I say boom, open notepad then delete everything")
+    assert agent.handle("when I say wrap up, close notepad") == "Okay, I did not save it."
