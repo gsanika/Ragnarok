@@ -67,11 +67,11 @@ class VoiceAgent:
         self.speak(f"Should I {skill.replace('_', ' ')} {' '.join(map(str, args.values()))[:80]}? Say confirm.")
         return self.listen().strip().lower().rstrip(".!") in ("confirm", "yes confirm", "yes")
 
-    def _call(self, skill_name: str) -> str:
+    def _call(self, skill_name: str, *args: str) -> str:
         skill = self.rt.registry.get(skill_name)
         if not skill or not self.rt.policy.allows(skill_name):
             return "not available"
-        return str(skill.func())
+        return str(skill.func(*args))
 
     def teach(self, name: str, steps: list[str]) -> str:
         """Save a new phrase after checking every step and reading it back."""
@@ -110,7 +110,7 @@ class VoiceAgent:
             return "\n".join(f"{r['due'].replace('T', ' ')[:16]}  {r['text']}" for r in self.reminders.pending()) or "No reminders."
         if said in ("my day", "what's on today", "what is on today", "what's my day", "brief me"):
             today = [r["text"] for r in self.reminders.pending() if r["due"][:10] <= dt.date.today().isoformat()]
-            return (f"Tasks:\n{self._call('list_tasks')}\nCalendar:\n{self._call('list_events')}\n"
+            return (f"Tasks:\n{self._call('list_tasks')}\nCalendar:\n{self._call('list_events', dt.date.today().isoformat())}\n"
                     f"Reminders today: {', '.join(today) or 'none'}")
         if said == "roast me":
             return self.rt.chat("Make one short, friendly joke about my open tasks. Do not change anything. "

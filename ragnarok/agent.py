@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -34,6 +35,8 @@ def atomic_write_json(path: Path, data) -> None:
 
 
 class Agent:
+    background_learning = False    # True in interactive use: reply first, remember afterwards
+
     def __init__(self, llm: LLM, registry: SkillRegistry, config: Config | None = None,
                  approve: Callable[[str, dict], bool] = always_deny, memory=None,
                  policy=None, restore: bool = False, router=None,
@@ -49,6 +52,7 @@ class Agent:
         self.state_path = self.config.data_dir / "state.json"
         self.history: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self._blocked: list[tuple[str, str, str]] = []   # risky actions that did NOT happen this turn
+        self._learning: threading.Thread | None = None
         if restore:
             self.load_state()
 
@@ -133,6 +137,19 @@ class Agent:
             self._flag(skill, "failed", f"{type(e).__name__}: {e}")
             return f"error: {type(e).__name__}: {e}"
 
+    def _learn(self, user_text: str, reply: str) -> None:
+        """Extract facts. In the background the reply is not held up by a second model call."""
+        if not self.background_learning:
+            self.memory.extract_and_store(self.llm, user_text, reply)
+            return
+        self.wait_for_memory()
+        self._learning = threading.Thread(target=self.memory.extract_and_store, args=(self.llm, user_text, reply), daemon=True)
+        self._learning.start()
+
+    def wait_for_memory(self, timeout: float | None = None) -> None:
+        if self._learning:
+            self._learning.join(timeout)
+
     @staticmethod
     def _now_message() -> dict:
         """Small models don't know today's date; without this 'tomorrow 3pm' becomes a wrong calendar entry."""
@@ -199,7 +216,9 @@ class Agent:
 
         if self.memory:
             self.memory.log_episode("assistant", reply)
-            self.memory.extract_and_store(self.llm, user_text, reply)
+            # The viewer role handles outside text (email, dropped files): never turn that into "facts".
+            if self.policy is None or self.policy.role != "viewer":
+                self._learn(user_text, reply)
         self._trim()
         self.save_state()
         return reply

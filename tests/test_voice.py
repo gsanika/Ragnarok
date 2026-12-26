@@ -156,3 +156,13 @@ def test_teaching_rejects_unknown_steps_and_needs_confirmation():
     agent = VoiceAgent(Runtime(), lambda: "no", lambda t: None)
     assert "don't understand" in agent.handle("when I say boom, open notepad then delete everything")
     assert agent.handle("when I say wrap up, close notepad") == "Okay, I did not save it."
+
+
+def test_my_day_shows_only_todays_events(tmp_path):
+    asked = []
+    registry = SkillRegistry()
+    registry.register(name="list_events", description="x")(lambda date="": asked.append(date) or "none")
+    registry.register(name="list_tasks", description="x")(lambda: "none")
+    rt = type("R", (), {"config": type("C", (), {"data_dir": tmp_path})(), "registry": registry, "policy": Policy("assistant")})()
+    VoiceAgent(rt, None, lambda _: None).handle("what's on today")
+    assert asked == [dt.date.today().isoformat()]

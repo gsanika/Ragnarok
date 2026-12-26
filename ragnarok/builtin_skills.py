@@ -1,6 +1,8 @@
 """A few safe starter skills. Importing this module registers them."""
 import ast
+import math
 import operator
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -17,7 +19,10 @@ def _eval(node):
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
         return node.value
     if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-        return _OPS[type(node.op)](_eval(node.left), _eval(node.right))
+        left, right = _eval(node.left), _eval(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > 1 and abs(left) > 1 and abs(right) * math.log10(abs(left)) > 1000:
+            raise ValueError("that power is too large")          # would freeze the agent
+        return _OPS[type(node.op)](left, right)
     if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
         return _OPS[type(node.op)](_eval(node.operand))
     raise ValueError("unsupported expression")
@@ -35,7 +40,7 @@ def calculate(expression: str) -> str:
 
 @registry.register(description="List files in a folder inside the agent workspace (data/).")
 def list_workspace(subdir: str = ".") -> str:
-    base = Path("data").resolve()
+    base = Path(os.environ.get("RAGNAROK_HOME", "data")).resolve()
     target = (base / subdir).resolve()
     if base not in target.parents and target != base:
         raise PermissionError("outside workspace")
