@@ -11,7 +11,8 @@ jobs:
       - run: pip install -e ".[voice,fast]"
       - run: curl -fsSL https://ollama.com/install.sh | sh
       - run: |
-          for i in $(seq 30); do curl -sf localhost:11434/api/tags && break; sleep 2; done
+          curl -sf localhost:11434/api/tags || (nohup ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 60); do curl -sf localhost:11434/api/tags && break; sleep 2; done
           ollama pull llama3.1:8b && ollama pull nomic-embed-text && ollama pull qwen2.5vl:3b
       - run: python scripts/live_check.py
   voice:
