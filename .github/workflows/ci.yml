@@ -18,7 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev,voice]"
-      - run: pytest -q tests/test_voice.py
+      - run: pytest -q tests/test_voice.py tests/test_screen.py
+      - run: python -c "from ragnarok import screen; assert screen.capture().startswith(b'\x89PNG')"
       - run: python -c "from ragnarok.sandbox import run_python; r = run_python('print(6*7)', backend='process'); assert r.stdout.strip() == '42', r.text()"
       - name: Installer works on a clean Windows machine
         shell: powershell

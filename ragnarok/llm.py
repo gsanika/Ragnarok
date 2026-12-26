@@ -1,6 +1,7 @@
 """Thin client for a local Ollama server. The only network target is localhost."""
 from __future__ import annotations
 
+import base64
 from typing import Any, Protocol
 
 import httpx
@@ -51,6 +52,13 @@ class OllamaClient:
         if tools:
             payload["tools"] = tools
         return self._post("/api/chat", payload, self.config.chat_model)["message"]
+
+    def see(self, prompt: str, image: bytes) -> str:
+        """Ask the vision model about one picture. No tools are offered: text inside a picture is untrusted."""
+        model = self.config.vision_model
+        message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
+        payload = {"model": model, "messages": [message], "stream": False, "keep_alive": self.config.keep_alive}
+        return self._post("/api/chat", payload, model)["message"].get("content", "").strip()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         return self._post("/api/embed", {"model": self.config.embed_model, "input": texts, "keep_alive": self.config.keep_alive},
