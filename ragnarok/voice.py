@@ -1,0 +1,156 @@
+"""Voice front end: microphone -> local Whisper -> agent -> spoken reply. Nothing leaves the laptop.
+
+Simple commands ("open notepad", "volume up") skip the language model, so they are fast and
+reliable even with a small model. Everything else goes to the normal agent loop.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from .desktop import APPS
+from .skills import normalize_args
+
+WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:ragnarok|ragnarock|ragna rock|ragna rok)\b\W*", re.I)
+STOP = {"stop listening", "exit", "quit", "goodbye"}
+# Actions too costly to confirm by voice (a misheard word or a video could say "yes").
+TYPE_TO_CONFIRM = {"send_email", "gmail_send", "outlook_send_mail", "delete_note", "delete_event", "run_python"}
+
+_SITE = r"([\w-]+(?:\.[\w-]+)+(?:/\S*)?)"
+COMMANDS = [
+    (rf"(?:open|go to|visit) {_SITE}", "open_website", "url"),
+    (rf"(?:open|launch|start) (?:the )?({'|'.join(APPS)}|google chrome|visual studio code)(?: app)?", "open_app", "name"),
+    (r"(?:search(?: the web| google)? for|google) (.+)", "search_web", "query"),
+    (r"(?:find|search for) (?:the |my )?files? (?:called |named )?(.+)", "find_files", "name"),
+    (r"(?:turn (?:the )?)?(volume up|volume down|mute|play pause|next|previous)(?: track| song)?", "media_control", "action"),
+    (r"(?:what(?:'s| is) )?(?:my )?battery(?: level| status)?", "system_status", None),
+    (r"(?:take (?:a )?)?screenshot", "take_screenshot", None),
+    (r"lock (?:the |my )?(?:screen|laptop|computer)", "lock_screen", None),
+    (r"close (?:the )?(.+)", "close_app", "name"),
+]
+
+
+def quick_command(text: str) -> tuple[str, dict] | None:
+    """Match a whole utterance to one skill. Anything longer or vaguer goes to the model."""
+    said = re.sub(r"^(?:please |can you |could you )+", "", text.strip().rstrip(".!?"), flags=re.I)
+    said = re.sub(r",? please$", "", said, flags=re.I)
+    if re.search(r"\b(and|then)\b", said, re.I) and not said.lower().startswith(("search", "google")):
+        return None                                     # several steps: let the model plan it
+    for pattern, skill, arg in COMMANDS:
+        m = re.fullmatch(pattern, said, re.I)
+        if m:
+            return skill, {arg: m.group(1)} if arg else {}
+    return None
+
+
+class VoiceAgent:
+    def __init__(self, runtime, listen, speak, typed=input):
+        self.rt, self.listen, self.speak, self.typed = runtime, listen, speak, typed
+
+    def confirm(self, skill: str, args: dict) -> bool:
+        what = f"{skill.replace('_', ' ')} {json.dumps(args, ensure_ascii=False)[:200]}"
+        if skill in TYPE_TO_CONFIRM:
+            self.speak(f"Please check the screen and type yes to allow {skill.replace('_', ' ')}.")
+            return self.typed(f"\n  Allow {what}? [type yes] ").strip().lower() == "yes"
+        self.speak(f"Should I {skill.replace('_', ' ')} {' '.join(map(str, args.values()))[:80]}? Say confirm.")
+        return self.listen().strip().lower().rstrip(".!") in ("confirm", "yes confirm", "yes")
+
+    def handle(self, text: str) -> str:
+        match = quick_command(text)
+        skill = match and self.rt.registry.get(match[0])
+        if not skill:
+            return self.rt.chat(text)
+        name, args = match
+        if not self.rt.policy.allows(name):
+            return f"I'm not allowed to do that in the {self.rt.policy.role} role."
+        if skill.risky and not self.confirm(name, args):
+            return "Okay, I did not do it."
+        try:
+            result = str(skill.func(**normalize_args(skill, args)))
+        except Exception as e:
+            result = f"error: {type(e).__name__}: {e}"
+        self.rt.agent.log.record("voice_command", skill=name, args=args, result=result[:2000])
+        self.rt.agent.history += [{"role": "user", "content": text}, {"role": "assistant", "content": result}]
+        self.rt.agent.save_state()
+        return result.removeprefix("error: ")
+
+    def run(self, wake_word: bool = False) -> None:
+        self.speak("Ragnarok is listening.")
+        while True:
+            try:
+                text = self.listen().strip()
+                if wake_word:
+                    found = WAKE.match(text)
+                    if not found:
+                        continue                        # not addressed to us
+                    text = text[found.end():]
+                    if not text:
+                        self.speak("Yes?")
+                        text = self.listen().strip()
+                if not text:
+                    continue
+                print(f"you> {text}")
+                if text.lower().rstrip(".!") in STOP:
+                    self.speak("Goodbye.")
+                    return
+                try:
+                    self.speak(self.handle(text))
+                except Exception as e:                  # a model or tool failure must not end the session
+                    self.speak(f"Something went wrong: {e}")
+            except (KeyboardInterrupt, EOFError):
+                return
+
+
+def make_speaker():
+    try:
+        import pyttsx3
+        engine = pyttsx3.init()
+    except Exception:
+        engine = None
+
+    def speak(text: str) -> None:
+        print(f"ragnarok> {text}")
+        if engine:
+            engine.say(text[:600])                      # long results stay on screen
+            engine.runAndWait()
+
+    return speak
+
+
+def make_listener(model_size: str = "base", push_to_talk: bool = True, language: str | None = "en"):
+    """Record until the speaker pauses, then transcribe with faster-whisper."""
+    try:
+        import numpy as np
+        import sounddevice as sd
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise SystemExit(f'Voice needs extra packages ({e.name} is missing): pip install -e ".[voice]"')
+
+    rate, block = 16000, 1600                            # 0.1 s blocks
+    print(f"Loading Whisper '{model_size}' (downloads once)...")
+    model = WhisperModel(model_size, device="cpu", compute_type="int8")
+    with sd.InputStream(samplerate=rate, channels=1, dtype="float32") as mic:
+        noise = [float(np.sqrt(np.mean(mic.read(block)[0] ** 2))) for _ in range(10)]
+    threshold = max(0.01, 3 * float(np.median(noise)))
+
+    def listen() -> str:
+        if push_to_talk:
+            input("\nPress Enter, then speak...")
+        frames, quiet, speaking = [], 0, False
+        with sd.InputStream(samplerate=rate, channels=1, dtype="float32") as mic:
+            while True:
+                data = mic.read(block)[0].copy()
+                loud = float(np.sqrt(np.mean(data ** 2))) > threshold
+                speaking = speaking or loud
+                quiet = 0 if loud else quiet + 1
+                frames.append(data)
+                if not speaking:
+                    frames = frames[-5:]                 # keep a little lead-in
+                    if push_to_talk and quiet > 60:
+                        return ""
+                elif quiet >= 12 or len(frames) >= 300:  # 1.2 s pause, or 30 s
+                    break
+        segments, _ = model.transcribe(np.concatenate(frames).flatten(), language=language, vad_filter=True)
+        return " ".join(s.text.strip() for s in segments)
+
+    return listen
