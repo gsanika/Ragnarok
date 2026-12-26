@@ -74,6 +74,11 @@ def main(argv=None) -> None:
     p.add_argument("--version", action="version", version=f"ragnarok {__version__}")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("chat", help="interactive chat (default)")
+    vo = sub.add_parser("voice", help="talk to Ragnarok and let it run tasks on this laptop")
+    vo.add_argument("--wake", action="store_true", help="hands-free: act only on speech starting with 'Ragnarok'")
+    vo.add_argument("--text", action="store_true", help="type instead of speaking (no microphone needed)")
+    vo.add_argument("--whisper", default="base", help="Whisper size: tiny, base, small, medium")
+    vo.add_argument("--language", default="en", help="spoken language code, or 'auto'")
     d = sub.add_parser("do", help="plan and execute a multi-step goal"); d.add_argument("goal")
     sub.add_parser("brief", help="print the morning brief")
     dm = sub.add_parser("daemon", help="always-on mode: triggers, daily brief, memory maintenance")
@@ -185,7 +190,7 @@ def main(argv=None) -> None:
 
     rt = None
     try:
-        rt = _runtime(interactive=cmd in ("chat", "do"), role=args.role, offline=args.offline_embeddings)
+        rt = _runtime(interactive=cmd in ("chat", "do", "voice"), role=args.role, offline=args.offline_embeddings)
         if cmd == "chat":
             print(f"Ragnarok v{__version__} ready (model: {rt.config.chat_model}, role: {rt.policy.role}, data: {rt.config.data_dir.resolve()}). Ctrl-D to quit.")
             try:
@@ -199,6 +204,17 @@ def main(argv=None) -> None:
                         print(f"ragnarok: {e}")
             except (EOFError, KeyboardInterrupt):
                 print()
+        elif cmd == "voice":
+            from .voice import VoiceAgent, make_listener, make_speaker
+            if args.text:
+                listen, speak = (lambda: input("you (type)> ")), (lambda t: print(f"ragnarok> {t}"))
+            else:
+                lang = None if args.language == "auto" else args.language
+                listen = make_listener(args.whisper, push_to_talk=not args.wake, language=lang)
+                speak = make_speaker()
+            agent = VoiceAgent(rt, listen, speak)
+            rt.approve = rt.agent.approve = agent.confirm      # risky actions are confirmed aloud or typed
+            agent.run(wake_word=args.wake)
         elif cmd == "do":
             print(rt.do(args.goal))
         elif cmd == "brief":
