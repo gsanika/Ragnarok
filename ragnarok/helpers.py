@@ -99,6 +99,38 @@ def load_routines(data_dir: Path) -> dict[str, list[str]]:
         return DEFAULT_ROUTINES
 
 
+_VERBS = r"(?:open|launch|start|close|search|google|find|take|lock|mute|volume|play|next|previous|remind|go to|visit)"
+_PREFIX = r"^(?:please |start |switch to |activate )+"
+
+
+def phrase(said: str) -> str:
+    """How a spoken phrase is compared: no punctuation at the ends, no 'please' or 'start'."""
+    return re.sub(_PREFIX, "", said.strip().rstrip(".!?"), flags=re.I).lower()
+
+
+def parse_teaching(said: str) -> tuple[str, list[str]] | None:
+    """'when I say project time, open vs code then open github.com' -> (name, steps)."""
+    m = re.fullmatch(rf"(?:please )?when(?:ever)? i say (.+?)[,:]? (?=(?:please )?{_VERBS}\b)(.+)",
+                     said.strip().rstrip(".!?"), re.I)
+    if not m:
+        return None
+    split = rf",? (?:and )?then |, (?:and )?(?={_VERBS}\b)| and (?={_VERBS}\b)"
+    steps = [s.strip(" .,") for s in re.split(split, m.group(2), flags=re.I)]
+    return phrase(m.group(1).strip(" \"',")), [s for s in steps if s]
+
+
+def save_routine(data_dir: Path, name: str, steps: list[str] | None) -> bool:
+    """Add or replace a routine; steps=None removes it. False if there was nothing to remove."""
+    routines = load_routines(data_dir)
+    if steps is None:
+        if routines.pop(name, None) is None:
+            return False
+    else:
+        routines[name] = steps
+    atomic_write_json(Path(data_dir) / "routines.json", routines)
+    return True
+
+
 # Added only after a command succeeded. Errors and confirmations stay plain.
 LINES = {
     "normal": [],
