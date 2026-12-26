@@ -82,3 +82,19 @@ def test_dependency_results_passed_and_resume_after_crash(tmp_path):
 def test_reflect_error_result_fails_fast():
     ok, _ = reflect(JudgeLLM([]), "t", "error: nope")
     assert ok is False
+
+
+def test_docker_image_is_fetched_outside_the_time_limit(monkeypatch):
+    import subprocess
+
+    from ragnarok import sandbox
+
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd[1], kw.get("timeout")))
+        return subprocess.CompletedProcess(cmd, 1 if cmd[1] == "image" else 0, "", "")
+
+    monkeypatch.setattr(sandbox.subprocess, "run", run)
+    assert sandbox._image_ready()
+    assert calls == [("image", 15), ("pull", 300)]
