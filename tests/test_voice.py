@@ -20,6 +20,8 @@ from ragnarok.voice import WAKE, VoiceAgent, quick_command
     ("what's my battery level?", ("system_status", {})),
     ("open notepad and write a poem", None),
     ("remind me to call mom", None),
+    ("Open NodePad.", ("open_app", {"name": "notepad"})),
+    ("open the pod bay doors", None),
 ])
 def test_quick_commands(said, expected):
     assert quick_command(said) == expected

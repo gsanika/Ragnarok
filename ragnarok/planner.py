@@ -12,7 +12,9 @@ from typing import Callable
 from .agent import atomic_write_json
 
 PLAN_PROMPT = (
-    "Break the user's goal into the smallest sensible ordered sub-tasks. Reply ONLY with JSON: "
+    "Break the user's goal into ordered sub-tasks: one for each action the goal asks for, and nothing else. "
+    "Do not add steps such as opening an app or checking the result. Keep every detail (names, text, times) "
+    "in the description of the task that needs it. Reply ONLY with JSON: "
     '{{"tasks":[{{"id":"t1","description":"...","deps":[]}}]}}. Use "deps" for ids that must finish '
     "first. Max {max_tasks} tasks. Available skills: {skills}.\n\nGoal: {goal}"
 )
@@ -20,6 +22,10 @@ REFLECT_PROMPT = (
     "Task: {task}\nResult: {result}\n\nDid the result accomplish the task? Reply ONLY with JSON "
     '{{"ok": true|false, "reason": "short"}}.'
 )
+
+
+class Verified(str):
+    """A result backed by tool calls that all succeeded."""
 
 
 @dataclass
@@ -96,6 +102,8 @@ def make_plan(llm, goal: str, skill_names: list[str], max_tasks: int = 8) -> Pla
 def reflect(llm, task: str, result: str) -> tuple[bool, str]:
     if result.startswith("error"):
         return False, result[:200]
+    if isinstance(result, Verified):          # judging it again risks repeating an action already done
+        return True, "tools succeeded"
     try:
         content = llm.chat([{"role": "user", "content": REFLECT_PROMPT.format(task=task, result=result[:1500])}]).get("content", "")
         m = re.search(r"\{.*\}", content, re.S)
@@ -184,9 +192,4 @@ class Orchestrator:
         lines = [f"Goal: {plan.goal}"]
         for t in plan.tasks:
             lines.append(f"- [{t.status}] {t.description}" + (f" -> {t.result[:300]}" if t.result else ""))
-        body = "\n".join(lines)
-        try:
-            msg = self.llm.chat([{"role": "user", "content": f"Write a brief report for the user.\n\n{body}"}])
-            return msg.get("content") or body
-        except Exception:
-            return body
+        return "\n".join(lines)      # plain facts: a model rewrite can misreport what happened

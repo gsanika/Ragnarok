@@ -154,7 +154,9 @@ class Agent:
     def _now_message() -> dict:
         """Small models don't know today's date; without this 'tomorrow 3pm' becomes a wrong calendar entry."""
         n = dt.datetime.now().astimezone()
+        week = ", ".join(f"{n + dt.timedelta(days=i):%A} {n + dt.timedelta(days=i):%Y-%m-%d}" for i in range(1, 8))
         return {"role": "system", "content": (
+            f"The coming days: {week}. "
             f"Current date and time: {n:%A %d %B %Y, %H:%M} ({n.tzname()}, UTC{n:%z}). Use it to turn words like today, "
             "tomorrow or Friday into exact dates (YYYY-MM-DD) and times (24-hour HH:MM) when calling tools.")}
 
@@ -172,6 +174,7 @@ class Agent:
     def run(self, user_text: str) -> str:
         self.history.append({"role": "user", "content": user_text})
         self._blocked = []
+        self.tool_outcomes: list[bool] = []
         self.log.record("user", text=user_text)
         if self.memory:
             self.memory.log_episode("user", user_text)
@@ -185,7 +188,8 @@ class Agent:
         reply = "I couldn't finish within the step limit."
 
         for _ in range(self.config.max_steps):
-            msg = self.llm.chat(self.history[:1] + ctx + self.history[1:], tools=tools)
+            last = max(i for i, m in enumerate(self.history) if m["role"] == "user")
+            msg = self.llm.chat(self.history[:last] + ctx + self.history[last:], tools=tools)
             self.history.append(msg)
             calls = msg.get("tool_calls") or []
             if not calls:
@@ -199,6 +203,7 @@ class Agent:
                 if isinstance(args, str):
                     fn["arguments"] = {}  # keep history valid for the next Ollama request
                 out = self._run_tool(fn["name"], args)
+                self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})
             self.save_state()
         else:

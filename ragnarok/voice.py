@@ -6,6 +6,7 @@ reliable even with a small model. Everything else goes to the normal agent loop.
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import json
 import queue
 import re
@@ -48,7 +49,10 @@ def quick_command(text: str) -> tuple[str, dict] | None:
         m = re.fullmatch(pattern, said, re.I)
         if m:
             return skill, {arg: m.group(1)} if arg else {}
-    return None
+    # Speech recognition often misses a letter ("open nodepad"), so allow a near match on app names.
+    m = re.fullmatch(r"(?:open|launch|start) (?:the )?([a-z ]+?)(?: app)?", said, re.I)
+    close = difflib.get_close_matches(m.group(1).lower(), list(APPS), n=1, cutoff=0.8) if m else []
+    return ("open_app", {"name": close[0]}) if close else None
 
 
 class VoiceAgent:
