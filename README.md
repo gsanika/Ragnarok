@@ -38,7 +38,7 @@ Env: `OLLAMA_URL`, `RAGNAROK_CHAT_MODEL`, `RAGNAROK_EMBED_MODEL`, `RAGNAROK_HOME
 ## Voice agent
 
 **Windows, one step:** install [Python](https://www.python.org/downloads/) and [Ollama](https://ollama.com/download), then in this folder run
-`powershell -ExecutionPolicy Bypass -File install.ps1` (add `-Startup` to listen for "Ragnarok" from sign-in). It creates a Desktop shortcut.
+`powershell -ExecutionPolicy Bypass -File install.ps1` (add `-Startup` to listen for "Ragnarok" from sign-in, in a minimized window). It creates a Desktop shortcut.
 
 Talk to Ragnarok and let it do things on your laptop. Speech recognition (Whisper) and the spoken replies run locally.
 

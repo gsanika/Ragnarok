@@ -16,7 +16,7 @@ from .desktop import APPS
 from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder
 from .skills import normalize_args
 
-WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:ragnarok|ragnarock|ragna rock|ragna rok)\b\W*", re.I)
+WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:rag[\s-]?n[aeo]r?[\s-]?(?:o|ö|a)(?:k|ck|g))\b\W*", re.I)
 STOP = {"stop listening", "exit", "quit", "goodbye"}
 # Actions too costly to confirm by voice (a misheard word or a video could say "yes").
 TYPE_TO_CONFIRM = {"send_email", "gmail_send", "outlook_send_mail", "delete_note", "delete_event", "run_python"}
