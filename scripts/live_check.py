@@ -19,14 +19,19 @@ from ragnarok.runtime import Runtime
 from ragnarok.voice import VoiceAgent
 
 results: list[tuple[str, bool, float, str]] = []
+LOG = None
 
 
 def check(name, fn):
-    start = time.time()
+    start, seen = time.time(), len(LOG.read()) if LOG else 0
     try:
         ok, detail = fn()
     except Exception as e:
         ok, detail = False, f"{type(e).__name__}: {e}"
+    if LOG and not ok:                      # show what the model actually did
+        for e in LOG.read()[seen:]:
+            if e["event"] in ("intent_shortlist", "tool_call", "tool_result", "tool_error", "bad_arguments", "assistant"):
+                print("      log:", json.dumps(e, default=str)[:400], flush=True)
     results.append((name, ok, time.time() - start, " ".join(str(detail).split())[:220]))
     print(f"{'PASS' if ok else 'FAIL'}  {name} ({results[-1][2]:.0f}s)  {results[-1][3]}", flush=True)
 
@@ -59,6 +64,8 @@ def main() -> int:
         start = time.time()
 
     rt = Runtime(config, interactive_approval=lambda skill, args: False)     # every risky action is refused
+    global LOG
+    LOG = rt.agent.log
     voice = VoiceAgent(rt, lambda: "", lambda text: None)
     saved = lambda name: (data / name).read_text() if (data / name).exists() else ""
 
