@@ -1,4 +1,5 @@
 """Speak commands with the system voice, transcribe them with Whisper, and check they are understood."""
+import subprocess
 import sys
 import tempfile
 import time
@@ -6,7 +7,6 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import pyttsx3
 from faster_whisper import WhisperModel
 
 from ragnarok.voice import WAKE, quick_command
@@ -27,12 +27,14 @@ def samples(path) -> np.ndarray:
 
 
 folder = Path(tempfile.mkdtemp())
-engine = pyttsx3.init()
 files = {}
 for i, text in enumerate(COMMANDS):
     files[text] = folder / f"{i}.wav"
-    engine.save_to_file(text, str(files[text]))
-engine.runAndWait()
+    # pyttsx3 wrote empty files on CI, so ask Windows speech directly.
+    subprocess.run(["powershell", "-NoProfile", "-Command",
+                    "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                    f"$s.SetOutputToWaveFile('{files[text]}'); $s.Speak('{text}'); $s.Dispose()"], check=True)
+    print(f"{text!r}: {len(samples(files[text])) / 16000:.1f}s of audio")
 
 model = WhisperModel(sys.argv[1] if len(sys.argv) > 1 else "base", device="cpu", compute_type="int8")
 passed = 0
