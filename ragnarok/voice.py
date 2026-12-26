@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 
 from .desktop import APPS
-from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder
+from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder, parse_teaching, phrase, save_routine
 from .skills import normalize_args
 
 WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:rag[\s-]?n[aeo][\s-]?r?[\s-]?(?:o|ö|a)(?:k|ck|g))\b\W*", re.I)
@@ -68,9 +68,30 @@ class VoiceAgent:
             return "not available"
         return str(skill.func())
 
+    def teach(self, name: str, steps: list[str]) -> str:
+        """Save a new phrase after checking every step and reading it back."""
+        if name in STOP or quick_command(name) or re.fullmatch(rf"({'|'.join(LINES)}) mode|my day|roast me", name):
+            return f"'{name}' already means something. Pick another phrase."
+        unknown = [s for s in steps if not (parse_reminder(s) or quick_command(s))]
+        if unknown:
+            return f"I can't learn that. I don't understand the step '{unknown[0]}'."
+        self.speak(f"When you say {name}, I will: {'; '.join(steps)}. Say confirm to save.")
+        if self.listen().strip().lower().rstrip(".!") not in ("confirm", "yes confirm", "yes"):
+            return "Okay, I did not save it."
+        save_routine(self.data_dir, name, steps)
+        return f"Learned. Say '{name}' any time."
+
     def helper(self, text: str) -> str | None:
         """Reminders, routines, the day summary and personality. None if it is something else."""
-        said = re.sub(r"^(?:please |start |switch to |activate )+", "", text.strip().rstrip(".!?"), flags=re.I).lower()
+        said = phrase(text)
+        teaching = parse_teaching(text)
+        if teaching:
+            return self.teach(*teaching)
+        forget = re.fullmatch(r"forget (?:the )?(?:routine |command )?(.+)", said)
+        if forget and save_routine(self.data_dir, forget.group(1), None):
+            return f"Forgot '{forget.group(1)}'."
+        if said in ("my routines", "list my routines", "what have i taught you"):
+            return "\n".join(f"{k}: {'; '.join(v)}" for k, v in load_routines(self.data_dir).items()) or "No routines yet."
         mode = re.fullmatch(rf"({'|'.join(LINES)}) mode", said)
         if mode:
             return self.personality.set(mode.group(1))
