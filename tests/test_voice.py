@@ -25,7 +25,13 @@ def test_quick_commands(said, expected):
     assert quick_command(said) == expected
 
 
+@pytest.mark.parametrize("heard", ["Ragnarok", "ragnarock,", "Rag na rok", "Ragnorak", "Ragnarök"])
+def test_wake_word_spellings(heard):
+    assert WAKE.match(f"{heard} open chrome")
+
+
 def test_wake_word():
+    assert not WAKE.match("Ragnar is a viking")
     assert WAKE.match("Hey Ragnarok, open chrome")
     assert not WAKE.match("open chrome ragnarok")
 
