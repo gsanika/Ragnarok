@@ -1,6 +1,11 @@
+import datetime as dt
+import tempfile
+from pathlib import Path
+
 import pytest
 
 from ragnarok import desktop
+from ragnarok.helpers import Personality, Reminders, parse_reminder
 from ragnarok.permissions import Policy
 from ragnarok.skills import SkillRegistry
 from ragnarok.voice import WAKE, VoiceAgent, quick_command
@@ -48,6 +53,7 @@ class Log:
 
 class Runtime:
     def __init__(self, role="assistant"):
+        self.config = type("C", (), {"data_dir": Path(tempfile.mkdtemp())})()
         self.registry, self.policy, self.ran = SkillRegistry(), Policy(role), []
         self.agent = type("A", (), {"log": Log(), "history": [], "save_state": lambda s: None})()
 
@@ -84,3 +90,40 @@ def test_wake_loop():
     spoken = []
     VoiceAgent(Runtime(), lambda: next(said), spoken.append).run(wake_word=True)
     assert spoken == ["Ragnarok is listening.", "model: tell me a joke", "Goodbye."]
+
+
+NOW = dt.datetime(2026, 12, 26, 15, 0)
+
+
+@pytest.mark.parametrize("said, due, what", [
+    ("Remind me in 20 minutes to stretch.", "2026-12-26T15:20", "stretch"),
+    ("remind me to call mom in 2 hours", "2026-12-26T17:00", "call mom"),
+    ("remind me at 6 to study", "2026-12-26T18:00", "study"),
+    ("remind me to revise at 9 a.m.", "2026-12-27T09:00", "revise"),
+    ("remind me tomorrow at 5:30 pm to submit", "2026-12-27T17:30", "submit"),
+])
+def test_reminder_times(said, due, what):
+    when, text = parse_reminder(said, NOW)
+    assert (when.isoformat(timespec="minutes"), text) == (due, what)
+
+
+def test_vague_reminder_goes_to_the_model():
+    assert parse_reminder("remind me to call mom", NOW) is None
+
+
+def test_reminder_fires_once(tmp_path):
+    reminders = Reminders(tmp_path)
+    reminders.add(NOW, "stretch")
+    assert reminders.pop_due(NOW) == ["stretch"]
+    assert reminders.pop_due(NOW) == []
+
+
+def test_routine_and_personality():
+    agent = VoiceAgent(Runtime(), lambda: "no", lambda t: None)
+    (agent.data_dir / "routines.json").write_text(
+        '{"study mode": ["close notepad", "remind me in 5 minutes to rest", "delete everything"]}')
+    reply = agent.handle("Start study mode")
+    assert "did not do it" in reply and "rest" in reply and "skipped 'delete everything'" in reply
+    assert agent.rt.ran == []
+    assert agent.handle("viking mode").startswith("Viking mode on.")
+    assert Personality(agent.data_dir).mode == "viking"
