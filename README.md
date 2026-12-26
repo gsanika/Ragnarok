@@ -55,6 +55,11 @@ ragnarok voice --text     # type instead, to test without a microphone
 | "search for python internships" | searches in your browser |
 | "find file resume" | searches your user folders |
 | "volume down", "next song" | media keys (Windows) |
+| "remind me in 20 minutes to stretch", "remind me to call mom at 6 pm" | says it aloud when due (while voice mode is running) |
+| "study mode", "break time", "good night" | runs a routine; edit `data/routines.json` to change them |
+| "what's on today" | tasks, calendar and today's reminders |
+| "sarcastic mode", "viking mode", "filmy mode", "normal mode" | jokes after successful commands |
+| "roast me" | the local model jokes about your tasks |
 | "battery status", "take a screenshot", "lock the screen" | does it |
 | "close notepad" | asks you to confirm first |
 | anything else, e.g. "add a task to revise DBMS tomorrow" | the local model picks the tools |
