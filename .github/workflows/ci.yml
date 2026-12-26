@@ -20,4 +20,11 @@ jobs:
       - run: pip install -e ".[dev,voice]"
       - run: pytest -q tests/test_voice.py
       - run: python -c "from ragnarok.sandbox import run_python; r = run_python('print(6*7)', backend='process'); assert r.stdout.strip() == '42', r.text()"
+      - name: Installer works on a clean Windows machine
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1 -SkipModels
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\.venv\Scripts\ragnarok.exe --version
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Ragnarok Voice.lnk"))) { exit 1 }
       - run: python -c "import faster_whisper, sounddevice, pyttsx3; from ragnarok import desktop; print(desktop.system_status())"
