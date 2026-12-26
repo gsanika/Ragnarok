@@ -23,7 +23,7 @@ jobs:
       - name: Installer works on a clean Windows machine
         shell: powershell
         run: |
-          powershell -ExecutionPolicy Bypass -File install.ps1 -SkipModels
+          powershell -ExecutionPolicy Bypass -File install.ps1 -SkipModels -Startup
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\.venv\Scripts\ragnarok.exe --version
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Ragnarok Voice.lnk"))) { exit 1 }
