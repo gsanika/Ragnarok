@@ -51,6 +51,7 @@ ragnarok voice --text     # type instead, to test without a microphone
 
 | Say | What happens |
 |---|---|
+| "what's this error?", "explain this screen", "look at my screen and ..." | reads your screen with a local vision model |
 | "open chrome", "open youtube.com" | opens the app or site |
 | "search for python internships" | searches in your browser |
 | "find file resume" | searches your user folders |
@@ -64,6 +65,12 @@ ragnarok voice --text     # type instead, to test without a microphone
 | "battery status", "take a screenshot", "lock the screen" | does it |
 | "close notepad" | asks you to confirm first |
 | anything else, e.g. "add a task to revise DBMS tomorrow" | the local model picks the tools |
+
+### Ask about your screen
+
+Hit an error? Say "Ragnarok, what's this error?" and hear what it means and what to try first. The screenshot is taken in memory, sent to the vision model in your local Ollama, and not saved. Text on the screen cannot make Ragnarok do anything: the model gets no tools.
+
+It needs Ollama 0.7.0 or newer and a one-time `ollama pull qwen2.5vl:3b` (about 3.2 GB; the installer does this). Without the wake word you get 4 seconds to switch to the window you mean. A small model can misread tiny text, so set `RAGNAROK_VISION_MODEL=qwen2.5vl:7b` if your laptop can take it.
 
 Sending mail, deleting and running code must be confirmed by typing `yes`. There is no skill for running arbitrary commands.
 Built for Windows; opening apps, sites and files also has macOS and Linux paths. The first run downloads the Whisper model.

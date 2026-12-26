@@ -10,10 +10,13 @@ import json
 import queue
 import re
 import threading
+import time
 from pathlib import Path
 
+from . import screen
 from .desktop import APPS
 from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder, parse_teaching, phrase, save_routine
+from .llm import OllamaError
 from .skills import normalize_args
 
 WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:rag[\s-]?n[aeo][\s-]?r?[\s-]?(?:o|ö|a)(?:k|ck|g))\b\W*", re.I)
@@ -49,6 +52,8 @@ def quick_command(text: str) -> tuple[str, dict] | None:
 
 
 class VoiceAgent:
+    look_delay = 0      # seconds to switch windows before looking at the screen
+
     def __init__(self, runtime, listen, speak, typed=input):
         self.rt, self.listen, self.speak, self.typed = runtime, listen, speak, typed
         data = Path(runtime.config.data_dir)
@@ -84,6 +89,9 @@ class VoiceAgent:
     def helper(self, text: str) -> str | None:
         """Reminders, routines, the day summary and personality. None if it is something else."""
         said = phrase(text)
+        question = screen.screen_question(said)
+        if question:
+            return self.look(question)
         teaching = parse_teaching(text)
         if teaching:
             return self.teach(*teaching)
@@ -119,6 +127,24 @@ class VoiceAgent:
             return f"{said.title()}:\n" + "\n".join(results)
         return None
 
+    def look(self, question: str) -> str:
+        """Answer a question about what is on the screen right now."""
+        if not self.rt.policy.allows("take_screenshot"):
+            return f"I'm not allowed to do that in the {self.rt.policy.role} role."
+        if self.look_delay:
+            self.speak(f"Show me the window. I will look in {self.look_delay} seconds.")
+            time.sleep(self.look_delay)
+        try:
+            image = screen.capture()
+        except Exception as e:
+            return f"I could not capture the screen ({type(e).__name__})."
+        try:
+            answer = self.rt.llm.see(screen.PROMPT + question, image)
+        except OllamaError as e:
+            return str(e)
+        self.rt.agent.log.record("voice_command", skill="look_at_screen", args={}, result="answered")
+        return answer or "The model did not give an answer. Try asking again."
+
     def handle(self, text: str) -> str:
         helped = self.helper(text)
         if helped is not None:
@@ -151,6 +177,7 @@ class VoiceAgent:
 
     def run(self, wake_word: bool = False) -> None:
         self.speak("Ragnarok is listening.")
+        self.look_delay = 0 if wake_word else 4        # without the wake word, our own window is in front
         stop = threading.Event()
         threading.Thread(target=self._announce, args=(stop,), daemon=True).start()
         try:
