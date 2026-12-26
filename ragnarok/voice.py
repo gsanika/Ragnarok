@@ -5,10 +5,15 @@ reliable even with a small model. Everything else goes to the normal agent loop.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
+import queue
 import re
+import threading
+from pathlib import Path
 
 from .desktop import APPS
+from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder
 from .skills import normalize_args
 
 WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:ragnarok|ragnarock|ragna rock|ragna rok)\b\W*", re.I)
@@ -46,6 +51,8 @@ def quick_command(text: str) -> tuple[str, dict] | None:
 class VoiceAgent:
     def __init__(self, runtime, listen, speak, typed=input):
         self.rt, self.listen, self.speak, self.typed = runtime, listen, speak, typed
+        data = Path(runtime.config.data_dir)
+        self.data_dir, self.reminders, self.personality = data, Reminders(data), Personality(data)
 
     def confirm(self, skill: str, args: dict) -> bool:
         what = f"{skill.replace('_', ' ')} {json.dumps(args, ensure_ascii=False)[:200]}"
@@ -55,7 +62,46 @@ class VoiceAgent:
         self.speak(f"Should I {skill.replace('_', ' ')} {' '.join(map(str, args.values()))[:80]}? Say confirm.")
         return self.listen().strip().lower().rstrip(".!") in ("confirm", "yes confirm", "yes")
 
+    def _call(self, skill_name: str) -> str:
+        skill = self.rt.registry.get(skill_name)
+        if not skill or not self.rt.policy.allows(skill_name):
+            return "not available"
+        return str(skill.func())
+
+    def helper(self, text: str) -> str | None:
+        """Reminders, routines, the day summary and personality. None if it is something else."""
+        said = re.sub(r"^(?:please |start |switch to |activate )+", "", text.strip().rstrip(".!?"), flags=re.I).lower()
+        mode = re.fullmatch(rf"({'|'.join(LINES)}) mode", said)
+        if mode:
+            return self.personality.set(mode.group(1))
+        reminder = parse_reminder(text)
+        if reminder:
+            return self.reminders.add(*reminder)
+        if said in ("my reminders", "list my reminders", "what are my reminders"):
+            return "\n".join(f"{r['due'].replace('T', ' ')[:16]}  {r['text']}" for r in self.reminders.pending()) or "No reminders."
+        if said in ("my day", "what's on today", "what is on today", "what's my day", "brief me"):
+            today = [r["text"] for r in self.reminders.pending() if r["due"][:10] <= dt.date.today().isoformat()]
+            return (f"Tasks:\n{self._call('list_tasks')}\nCalendar:\n{self._call('list_events')}\n"
+                    f"Reminders today: {', '.join(today) or 'none'}")
+        if said == "roast me":
+            return self.rt.chat("Make one short, friendly joke about my open tasks. Do not change anything. "
+                                f"My tasks:\n{self._call('list_tasks')}")
+        routines = load_routines(self.data_dir)
+        if said in routines:
+            results = []
+            for step in routines[said]:
+                # Steps may only be reminders or quick commands, checked like anything you say.
+                if parse_reminder(step) or quick_command(step):
+                    results.append(self.handle(step))
+                else:
+                    results.append(f"I skipped '{step}', it is not a quick command.")
+            return f"{said.title()}:\n" + "\n".join(results)
+        return None
+
     def handle(self, text: str) -> str:
+        helped = self.helper(text)
+        if helped is not None:
+            return helped
         match = quick_command(text)
         skill = match and self.rt.registry.get(match[0])
         if not skill:
@@ -72,10 +118,26 @@ class VoiceAgent:
         self.rt.agent.log.record("voice_command", skill=name, args=args, result=result[:2000])
         self.rt.agent.history += [{"role": "user", "content": text}, {"role": "assistant", "content": result}]
         self.rt.agent.save_state()
-        return result.removeprefix("error: ")
+        if result.startswith("error: "):
+            return result.removeprefix("error: ")
+        return self.personality.flavour(result) if "\n" not in result else result
+
+    def _announce(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            for text in self.reminders.pop_due():
+                self.speak(f"Reminder: {text}")
+            stop.wait(1)
 
     def run(self, wake_word: bool = False) -> None:
         self.speak("Ragnarok is listening.")
+        stop = threading.Event()
+        threading.Thread(target=self._announce, args=(stop,), daemon=True).start()
+        try:
+            self._converse(wake_word)
+        finally:
+            stop.set()
+
+    def _converse(self, wake_word: bool) -> None:
         while True:
             try:
                 text = self.listen().strip()
@@ -102,17 +164,33 @@ class VoiceAgent:
 
 
 def make_speaker():
-    try:
-        import pyttsx3
-        engine = pyttsx3.init()
-    except Exception:
-        engine = None
+    """One thread owns the speech engine, so replies and reminders can't collide."""
+    jobs: queue.Queue = queue.Queue()
+
+    def worker() -> None:
+        try:
+            import pyttsx3
+            engine = pyttsx3.init()
+        except Exception:
+            engine = None
+        while True:
+            text, done = jobs.get()
+            try:
+                print(f"ragnarok> {text}")
+                if engine:
+                    engine.say(text[:600])              # long results stay on screen
+                    engine.runAndWait()
+            except Exception as e:
+                print(f"(speech failed: {e})")
+            finally:
+                done.set()
+
+    threading.Thread(target=worker, daemon=True).start()
 
     def speak(text: str) -> None:
-        print(f"ragnarok> {text}")
-        if engine:
-            engine.say(text[:600])                      # long results stay on screen
-            engine.runAndWait()
+        done = threading.Event()
+        jobs.put((text, done))
+        done.wait()
 
     return speak
 
