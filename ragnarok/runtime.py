@@ -191,4 +191,5 @@ class Runtime:
 
     def close(self) -> None:
         if self.runner: self.runner.stop()
+        self.agent.wait_for_memory(timeout=120)
         self.store.close()
