@@ -2,8 +2,10 @@
 import sys
 import tempfile
 import time
+import wave
 from pathlib import Path
 
+import numpy as np
 import pyttsx3
 from faster_whisper import WhisperModel
 
@@ -12,6 +14,17 @@ from ragnarok.voice import WAKE, quick_command
 COMMANDS = {"Ragnarok, open notepad": "open_app", "Ragnarok, volume up": "media_control",
             "Ragnarok, what is my battery level": "system_status", "Ragnarok, take a screenshot": "take_screenshot",
             "Ragnarok, lock the screen": "lock_screen", "Ragnarok, search for python internships": "search_web"}
+
+
+
+def samples(path) -> np.ndarray:
+    """16 kHz mono floats, which is what the app gets from the microphone."""
+    with wave.open(str(path)) as f:
+        data = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+        data = data.reshape(-1, f.getnchannels()).mean(axis=1)
+        length = int(len(data) * 16000 / f.getframerate())
+    return np.interp(np.linspace(0, len(data), length, endpoint=False), np.arange(len(data)), data).astype(np.float32)
+
 
 folder = Path(tempfile.mkdtemp())
 engine = pyttsx3.init()
@@ -25,7 +38,7 @@ model = WhisperModel(sys.argv[1] if len(sys.argv) > 1 else "base", device="cpu",
 passed = 0
 for text, skill in COMMANDS.items():
     start = time.time()
-    segments, _ = model.transcribe(str(files[text]), language="en", vad_filter=True)
+    segments, _ = model.transcribe(samples(files[text]), language="en", vad_filter=True)
     heard = " ".join(s.text.strip() for s in segments)
     wake = WAKE.match(heard)
     match = quick_command(heard[wake.end():]) if wake else None
