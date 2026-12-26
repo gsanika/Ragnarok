@@ -13,6 +13,7 @@ from .cloud.oauth import TokenStore
 from .cloud.providers import register_cloud
 from .config import Config
 from .crypto import Vault
+from .desktop import register_desktop
 from .integrations import imap_fetch_unseen, imap_settings, register_integrations
 from .intent import SkillRouter
 from .llm import OllamaClient, OllamaError
@@ -43,6 +44,7 @@ class Runtime:
         self.store = MemoryStore(self.config.data_dir, self.vault)
         self.memory = MemoryManager(self.store, self.embedder)
         register_memory_skills(registry, self.memory)
+        register_desktop(registry)
         register_integrations(registry, self.config.data_dir)
         self.tokens = TokenStore(self.config.data_dir, self.vault)
         self.mail_fetchers = register_cloud(registry, self.tokens)   # only for providers you connected

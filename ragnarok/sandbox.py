@@ -16,6 +16,7 @@ import tempfile
 from dataclasses import dataclass
 
 MAX_OUT = 8000
+IMAGE = "python:3.12-slim"
 
 
 @dataclass
@@ -45,6 +46,23 @@ def docker_available() -> bool:
         return False
 
 
+def _image_ready() -> bool:
+    """Download the image before the run, so the download doesn't count against the code's time limit."""
+    try:
+        if subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True, timeout=15).returncode == 0:
+            return True
+        return subprocess.run(["docker", "pull", IMAGE], capture_output=True, timeout=300).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _process_env() -> dict:
+    """Nearly empty environment. Windows needs SYSTEMROOT for Python to work properly."""
+    if os.name == "nt":
+        return {k: os.environ[k] for k in ("SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
+    return {"PATH": "/usr/bin:/bin"}
+
+
 def _limits(cpu_s: int, mem_mb: int):
     def apply():
         import resource
@@ -57,7 +75,7 @@ def _limits(cpu_s: int, mem_mb: int):
 
 
 def run_python(code: str, timeout: int = 10, mem_mb: int = 256, backend: str = "auto") -> SandboxResult:
-    use_docker = backend == "docker" or (backend == "auto" and docker_available())
+    use_docker = backend == "docker" or (backend == "auto" and docker_available() and _image_ready())
     with tempfile.TemporaryDirectory(prefix="ragnarok-sbx-") as work:
         path = os.path.join(work, "main.py")
         with open(path, "w", encoding="utf-8") as f:
@@ -65,7 +83,7 @@ def run_python(code: str, timeout: int = 10, mem_mb: int = 256, backend: str = "
         if use_docker:
             cmd = ["docker", "run", "--rm", "--network", "none", "--read-only", "--memory", f"{mem_mb}m",
                    "--cpus", "1", "--pids-limit", "64", "-v", f"{work}:/work:ro", "-w", "/work",
-                   "python:3.12-slim", "python", "-I", "main.py"]
+                   IMAGE, "python", "-I", "main.py"]
             kwargs = {}
             name = "docker"
         else:
@@ -73,7 +91,7 @@ def run_python(code: str, timeout: int = 10, mem_mb: int = 256, backend: str = "
             kwargs = {"preexec_fn": _limits(timeout + 1, mem_mb)} if os.name == "posix" else {}
             name = "process"
         try:
-            p = subprocess.run(cmd, cwd=work, env={"PATH": "/usr/bin:/bin"} if name == "process" else None,
+            p = subprocess.run(cmd, cwd=work, env=_process_env() if name == "process" else None,
                                capture_output=True, text=True, timeout=timeout, **kwargs)
             return SandboxResult(p.returncode == 0, p.stdout[:MAX_OUT], p.stderr[:MAX_OUT], p.returncode, backend=name)
         except subprocess.TimeoutExpired as e:
