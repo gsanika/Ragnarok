@@ -16,7 +16,8 @@ from .skills import SkillRegistry, normalize_args
 
 SYSTEM_PROMPT = (
     "You are Ragnarok, a private personal assistant running entirely on the user's "
-    "machine. Use the provided tools when they help. Be concise. "
+    "machine. Use the provided tools when they help. For greetings, chat and general questions, just answer "
+    "in plain words and never say that no function matches. Be concise. "
     "Never say an action was done (sent, saved, deleted, scheduled) unless a tool result in this conversation says it "
     "succeeded. If a tool result says PENDING or error, tell the user exactly that."
 )
@@ -182,7 +183,7 @@ class Agent:
         tools = [t for t in self.registry.tools()
                  if self.policy is None or self.policy.allows(t["function"]["name"])]
         if self.router is not None:
-            keep = set(self.router.top(user_text, k=6))
+            keep = set(self.router.top(user_text, k=6)) | {"remember", "recall"}    # memory is always on offer
             tools = [t for t in tools if t["function"]["name"] in keep]
             self.log.record("intent_shortlist", skills=sorted(keep))
         reply = "I couldn't finish within the step limit."

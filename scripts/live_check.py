@@ -146,7 +146,7 @@ def main() -> int:
             request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/chat", json.dumps({"text": "Say hello."}).encode(),
                                              {"X-Ragnarok-Token": "t", "Content-Type": "application/json"})
             reply = json.load(urllib.request.urlopen(request, timeout=600))["reply"]
-            return bool(reply.strip()), reply
+            return any(word in reply.lower() for word in ("hello", "hi ", "hi!", "hey")), reply
         finally:
             server.shutdown()
 
