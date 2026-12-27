@@ -155,9 +155,10 @@ class Agent:
     def _now_message() -> dict:
         """Small models don't know today's date; without this 'tomorrow 3pm' becomes a wrong calendar entry."""
         n = dt.datetime.now().astimezone()
-        week = ", ".join(f"{n + dt.timedelta(days=i):%A} {n + dt.timedelta(days=i):%Y-%m-%d}" for i in range(1, 8))
+        day = lambda i: f"{n + dt.timedelta(days=i):%A} {n + dt.timedelta(days=i):%Y-%m-%d}"
+        week = ", ".join(day(i) for i in range(2, 8))
         return {"role": "system", "content": (
-            f"The coming days: {week}. "
+            f"Tomorrow is {day(1)}. After that: {week}. "
             f"Current date and time: {n:%A %d %B %Y, %H:%M} ({n.tzname()}, UTC{n:%z}). Use it to turn words like today, "
             "tomorrow or Friday into exact dates (YYYY-MM-DD) and times (24-hour HH:MM) when calling tools.")}
 
