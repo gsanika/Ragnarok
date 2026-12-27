@@ -14,7 +14,8 @@ python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"; Check
 
 Write-Host "Installing Ragnarok (a few minutes)..."
 if (-not (Test-Path ".venv")) { python -m venv .venv; Check "Creating the environment" }
-& .\.venv\Scripts\python.exe -m pip install --quiet -e ".[voice,fast]"; Check "pip install"
+& .\.venv\Scripts\python.exe -m pip install --quiet -e ".[voice,fast,docs]"; Check "pip install"
+New-Item -ItemType Directory -Force "$HOME\Documents\Study" | Out-Null
 
 if (-not $SkipModels) {
     if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {

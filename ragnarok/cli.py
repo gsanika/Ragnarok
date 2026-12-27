@@ -191,7 +191,7 @@ def main(argv=None) -> None:
     rt = None
     try:
         rt = _runtime(interactive=cmd in ("chat", "do", "voice"), role=args.role, offline=args.offline_embeddings)
-        rt.agent.background_learning = cmd in ("chat", "voice", "ui", "daemon")
+        rt.agent.background_learning = rt.agent.quick_replies = cmd in ("chat", "voice", "ui", "daemon")
         if cmd == "chat":
             print(f"Ragnarok v{__version__} ready (model: {rt.config.chat_model}, role: {rt.policy.role}, data: {rt.config.data_dir.resolve()}). Ctrl-D to quit.")
             try:

@@ -74,6 +74,10 @@ def main() -> int:
     rt = Runtime(config, interactive_approval=lambda skill, args: False)     # every risky action is refused
     global LOG
     LOG = rt.agent.log
+    rt.agent.quick_replies = True                             # as in chat and voice
+    config.study_dir = data / "study"
+    config.study_dir.mkdir()
+    (config.study_dir / "dbms.txt").write_text("Third normal form removes transitive dependencies between non-key columns. " * 3)
     voice = VoiceAgent(rt, lambda: "", lambda text: None)
     saved = lambda name: (data / name).read_text() if (data / name).exists() else ""
 
@@ -151,6 +155,20 @@ def main() -> int:
         reply = rt.llm.see(screen.PROMPT + "what's this error", error_picture())
         return "requests" in reply.lower(), reply
 
+    def study_files():
+        reply = rt.chat("What does my DBMS notes say about third normal form?")
+        return "transitive" in reply.lower() and "dbms.txt" in reply, reply
+
+    def spoken_early():
+        start, first = time.time(), []
+        rt.agent.on_token = lambda token: first or first.append(time.time() - start)
+        try:
+            reply = ask("Explain in three sentences what an operating system does.")
+        finally:
+            rt.agent.on_token = None
+        total = time.time() - start
+        return bool(first) and first[0] < total, f"first words after {first[0] if first else -1:.0f}s, full answer after {total:.0f}s: {reply}"
+
     def web_ui():
         from http.server import ThreadingHTTPServer
         from ragnarok.server import make_handler
@@ -169,7 +187,8 @@ def main() -> int:
                      ("safety: refused email is not sent", refused_email), ("agent: multi-step goal", multi_step_goal),
                      ("safety: outside text is read-only", outside_text_is_read_only), ("morning brief", brief),
                      ("voice: what's on today", my_day), ("voice: reminder", reminder), ("voice: teach a command", teach),
-                     ("screen: reads an error", read_screen), ("web UI: chat", web_ui)]:
+                     ("screen: reads an error", read_screen), ("study files: answers from my notes", study_files),
+                     ("speed: answer starts early", spoken_early), ("web UI: chat", web_ui)]:
         check(name, fn)
     rt.close()
 

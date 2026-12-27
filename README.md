@@ -88,6 +88,20 @@ Ragnarok remembers across restarts, encrypted on your laptop. These work by voic
 
 It also picks up facts from normal conversation and uses them in later answers.
 
+### Ask your study files
+
+Put PDF, Word or text files in `Documents\\Study` (or set `RAGNAROK_STUDY`), then ask:
+
+- "what does my DBMS pdf say about normalization?"
+- "search my notes for deadlock"
+- "list my study files"
+
+The answer names the file and page. The first question after adding files takes longer while they are read. Scanned (image-only) PDFs are not read. The index is encrypted on your laptop.
+
+### Faster replies
+
+In voice mode a model's answer is spoken sentence by sentence as it is written, the model is loaded when voice starts, and simple actions reply straight from the result without a second model call.
+
 ## Architecture
 
 ```

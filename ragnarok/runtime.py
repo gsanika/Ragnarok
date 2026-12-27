@@ -18,6 +18,7 @@ from .integrations import imap_fetch_unseen, imap_settings, register_integration
 from .intent import SkillRouter
 from .llm import OllamaClient, OllamaError
 from .memory import HashEmbedder, MemoryManager, MemoryStore
+from .documents import Library, study_command
 from .memory_commands import memory_command
 from .memory_skills import register_memory_skills
 from .permissions import ApprovalStore, Policy
@@ -86,6 +87,10 @@ class Runtime:
             self._flush_notes()
             reply = memory_command(text, self.memory, self.policy)
             if reply is None:
+                if asked := study_command(text):          # document text is untrusted: no tools, no history
+                    self.agent.log.record("study_question", text=text)
+                    library = Library(self.config.study_dir, self.config.data_dir, self.memory.embedder, self.store.vault)
+                    return library.answer(self.agent.llm, *asked, on_token=self.agent.on_token)
                 return self.agent.run(text)
             self.agent.log.record("memory_command", text=text)
             self.agent.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
