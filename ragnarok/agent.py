@@ -51,6 +51,7 @@ def _fix_dates(skill: str, args: dict, said: str) -> dict:
 
 _GREETING = re.compile(r"\W*(?:say )?(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening|night))(?: there| ragnarok)?\W*", re.I)
 _ABOUT_MAIL = re.compile(r"\b(?:e-?mails?|mails?|send|reply|message)\b", re.I)
+_ASKS_TO_REMEMBER = re.compile(r"\b(?:remember|memor\w+|note that|keep in mind|don't forget)\b", re.I)
 SEND_SKILLS = {"send_email", "gmail_send", "outlook_send_mail"}
 
 
@@ -59,9 +60,12 @@ def _fitting(tools: list[dict], history: list[dict]) -> list[dict]:
     said = [m.get("content") or "" for m in history if m["role"] == "user"]
     if _GREETING.fullmatch(said[-1]):
         return []
-    if any(_ABOUT_MAIL.search(text) for text in said[-3:]):       # a follow-up like "yes, do it" still counts
-        return tools
-    return [t for t in tools if t["function"]["name"] not in SEND_SKILLS]
+    skip = set()
+    if not any(_ABOUT_MAIL.search(text) for text in said[-3:]):   # a follow-up like "yes, do it" still counts
+        skip |= SEND_SKILLS
+    if not any(_ASKS_TO_REMEMBER.search(text) for text in said[-3:]):
+        skip.add("remember")        # facts are picked up after the reply anyway; this only costs a model call
+    return [t for t in tools if t["function"]["name"] not in skip]
 
 
 def always_deny(skill_name: str, args: dict) -> bool:
@@ -233,7 +237,8 @@ class Agent:
         reply = "I couldn't finish within the step limit."
 
         for step in range(self.config.max_steps):
-            live = {"on_token": self.on_token} if self.on_token and step == 0 else {}
+            # once something was refused, the real outcome replaces the model's words, so say nothing early
+            live = {"on_token": self.on_token} if self.on_token and not self._blocked else {}
             last = max(i for i, m in enumerate(self.history) if m["role"] == "user")
             msg = self.llm.chat(self.history[:last] + ctx + self.history[last:], tools=tools, **live)
             self.history.append(msg)
