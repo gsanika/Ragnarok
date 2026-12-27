@@ -90,7 +90,21 @@ def parse_plan(text: str, goal: str, max_tasks: int = 8) -> Plan:
     return Plan(goal, tasks)
 
 
+_THEN = re.compile(r"\s*[,;.]?\s*\b(?:and then|then|after that)\b\s*,?\s*", re.I)
+
+
+def stated_steps(goal: str, max_tasks: int = 8) -> list[str]:
+    """The steps, when the user already spelled them out: 'add a task, then save a note'."""
+    if re.match(r"\s*(?:if|when|whenever)\b", goal, re.I):
+        return []                                        # a condition, not a list of steps
+    steps = [s.strip(" .,;") for s in _THEN.split(goal)]
+    steps = [s for s in steps if s]
+    return steps if 1 < len(steps) <= max_tasks else []
+
+
 def make_plan(llm, goal: str, skill_names: list[str], max_tasks: int = 8) -> Plan:
+    if steps := stated_steps(goal, max_tasks):           # no model call, so no invented steps
+        return Plan(goal, [Task(f"t{i}", s, [f"t{i - 1}"] if i > 1 else []) for i, s in enumerate(steps, 1)])
     try:
         msg = llm.chat([{"role": "user", "content": PLAN_PROMPT.format(
             goal=goal, skills=", ".join(skill_names), max_tasks=max_tasks)}])

@@ -18,6 +18,7 @@ from .integrations import imap_fetch_unseen, imap_settings, register_integration
 from .intent import SkillRouter
 from .llm import OllamaClient, OllamaError
 from .memory import HashEmbedder, MemoryManager, MemoryStore
+from .memory_commands import memory_command
 from .memory_skills import register_memory_skills
 from .permissions import ApprovalStore, Policy
 from .planner import Orchestrator, Plan, Verified, make_plan
@@ -83,7 +84,13 @@ class Runtime:
     def chat(self, text: str) -> str:
         with self._lock:
             self._flush_notes()
-            return self.agent.run(text)
+            reply = memory_command(text, self.memory, self.policy)
+            if reply is None:
+                return self.agent.run(text)
+            self.agent.log.record("memory_command", text=text)
+            self.agent.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
+            self.agent.save_state()
+            return reply
 
     def _flush_notes(self) -> None:
         if self._notes:

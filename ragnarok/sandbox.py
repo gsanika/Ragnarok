@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from dataclasses import dataclass
 
 MAX_OUT = 8000
@@ -80,8 +81,10 @@ def run_python(code: str, timeout: int = 10, mem_mb: int = 256, backend: str = "
         path = os.path.join(work, "main.py")
         with open(path, "w", encoding="utf-8") as f:
             f.write(code)
+        container = f"ragnarok-{uuid.uuid4().hex[:12]}"
+        limit = timeout + 20 if use_docker else timeout       # starting a container is not the code's time
         if use_docker:
-            cmd = ["docker", "run", "--rm", "--network", "none", "--read-only", "--memory", f"{mem_mb}m",
+            cmd = ["docker", "run", "--rm", "--name", container, "--network", "none", "--read-only", "--memory", f"{mem_mb}m",
                    "--cpus", "1", "--pids-limit", "64", "-v", f"{work}:/work:ro", "-w", "/work",
                    IMAGE, "python", "-I", "main.py"]
             kwargs = {}
@@ -92,9 +95,11 @@ def run_python(code: str, timeout: int = 10, mem_mb: int = 256, backend: str = "
             name = "process"
         try:
             p = subprocess.run(cmd, cwd=work, env=_process_env() if name == "process" else None,
-                               capture_output=True, text=True, timeout=timeout, **kwargs)
+                               capture_output=True, text=True, timeout=limit, **kwargs)
             return SandboxResult(p.returncode == 0, p.stdout[:MAX_OUT], p.stderr[:MAX_OUT], p.returncode, backend=name)
         except subprocess.TimeoutExpired as e:
+            if use_docker:                                    # killing the client leaves the container running
+                subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=30)
             out = (e.stdout or b"")
             out = out.decode() if isinstance(out, bytes) else out
             return SandboxResult(False, out[:MAX_OUT], "", -1, timed_out=True, backend=name)
