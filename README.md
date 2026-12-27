@@ -75,6 +75,19 @@ It needs Ollama 0.7.0 or newer and a one-time `ollama pull qwen2.5vl:3b` (about 
 Sending mail, deleting and running code must be confirmed by typing `yes`. There is no skill for running arbitrary commands.
 Built for Windows; opening apps, sites and files also has macOS and Linux paths. The first run downloads the Whisper model.
 
+### Memory
+
+Ragnarok remembers across restarts, encrypted on your laptop. These work by voice, in `ragnarok chat` and in the web UI, without waiting for the model:
+
+| Say | What happens |
+|---|---|
+| "remember that my exam is on 12 May" | saves it |
+| "what do you remember" | lists everything with numbers |
+| "what do you remember about my exam" | searches |
+| "forget memory 3" | deletes that one (voice asks you to confirm) |
+
+It also picks up facts from normal conversation and uses them in later answers.
+
 ## Architecture
 
 ```
