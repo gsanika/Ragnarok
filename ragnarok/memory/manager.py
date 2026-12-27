@@ -139,7 +139,6 @@ class MemoryManager:
             f.uses += 1; f.last_used = now      # keep the in-RAM copy current; no cache reload
         return top
 
-    @_locked
     def extract_and_store(self, llm, user_text: str, reply: str) -> list[int]:
         try:
             msg = llm.chat([{"role": "user", "content": EXTRACT_PROMPT.format(user=user_text, reply=reply)}])

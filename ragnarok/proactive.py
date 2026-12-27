@@ -5,7 +5,8 @@ import time
 
 BRIEF_PROMPT = (
     "You are the user's private assistant. Using ONLY the notes below, write a short morning "
-    "brief: what they were working on, open threads, and 2-3 concrete suggestions for today.\n\n"
+    "brief: what they were working on, open threads, and 2-3 concrete suggestions for today. "
+    "Recent activity lists what the user asked for, not what got done: never say something was sent, saved or finished.\n\n"
     "Known facts:\n{facts}\n\nRecent activity:\n{recent}\n\nToday: {today}"
 )
 

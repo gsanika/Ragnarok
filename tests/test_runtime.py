@@ -56,7 +56,7 @@ def test_end_to_end_chat_with_tool_and_memory(rt):
 
 def test_goal_plan_executes_end_to_end(rt):
     out = rt.do("compute and save")
-    assert out == "REPORT"
+    assert "[done] calculate 6*7 -> done: 42" in out          # facts from the run, not a model rewrite
     plans = list((rt.config.data_dir / "plans").glob("*.json"))
     assert len(plans) == 1 and rt.orchestrator.unfinished() == []
 
