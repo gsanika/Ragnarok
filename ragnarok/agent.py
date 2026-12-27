@@ -33,6 +33,21 @@ _MENTIONS_DATE = re.compile(
 _ASKS_TASK = re.compile(r"\b(?:add|create|make)\b.*\b(?:task|to-?do)\b", re.I)
 
 
+_OTHER_DAY = re.compile(r"\b(?:day after|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b", re.I)
+_DATE_ARG = {"add_event": "start", "add_task": "due"}
+
+
+def _fix_dates(skill: str, args: dict, said: str) -> dict:
+    """Small models get dates wrong, so settle the clear cases here."""
+    key = _DATE_ARG.get(skill)
+    if skill == "add_task" and _ASKS_TASK.search(said) and not _MENTIONS_DATE.search(said):
+        return {k: v for k, v in args.items() if k != "due"}                  # invented due date
+    if key and args.get(key) and re.search(r"\btomorrow\b", said, re.I) and not _OTHER_DAY.search(said):
+        day = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        return {**args, key: day + str(args[key])[10:]}                       # keep the time
+    return args
+
+
 def always_deny(skill_name: str, args: dict) -> bool:
     return False
 
@@ -193,7 +208,7 @@ class Agent:
         tools = [t for t in self.registry.tools()
                  if self.policy is None or self.policy.allows(t["function"]["name"])]
         if self.router is not None:
-            keep = set(self.router.top(user_text, k=6)) | {"remember", "recall"}    # memory is always on offer
+            keep = set(self.router.top(user_text, k=6))
             tools = [t for t in tools if t["function"]["name"] in keep]
             self.log.record("intent_shortlist", skills=sorted(keep))
         reply = "I couldn't finish within the step limit."
@@ -213,9 +228,8 @@ class Agent:
                 self.log.record("tool_call", skill=fn["name"], args=args)
                 if isinstance(args, str):
                     fn["arguments"] = {}  # keep history valid for the next Ollama request
-                if fn["name"] == "add_task" and isinstance(args, dict) and _ASKS_TASK.search(user_text) \
-                        and not _MENTIONS_DATE.search(user_text):
-                    args = {k: v for k, v in args.items() if k != "due"}    # small models invent due dates
+                if isinstance(args, dict):
+                    args = fn["arguments"] = _fix_dates(fn["name"], args, user_text)
                 out = self._run_tool(fn["name"], args)
                 self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})
