@@ -48,6 +48,21 @@ def _fix_dates(skill: str, args: dict, said: str) -> dict:
     return args
 
 
+_GREETING = re.compile(r"\W*(?:say )?(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening|night))(?: there| ragnarok)?\W*", re.I)
+_ABOUT_MAIL = re.compile(r"\b(?:e-?mails?|mails?|send|reply|message)\b", re.I)
+SEND_SKILLS = {"send_email", "gmail_send", "outlook_send_mail"}
+
+
+def _fitting(tools: list[dict], history: list[dict]) -> list[dict]:
+    """A small model will use whatever it is handed, so leave out tools the words give no reason for."""
+    said = [m.get("content") or "" for m in history if m["role"] == "user"]
+    if _GREETING.fullmatch(said[-1]):
+        return []
+    if any(_ABOUT_MAIL.search(text) for text in said[-3:]):       # a follow-up like "yes, do it" still counts
+        return tools
+    return [t for t in tools if t["function"]["name"] not in SEND_SKILLS]
+
+
 def always_deny(skill_name: str, args: dict) -> bool:
     return False
 
@@ -211,6 +226,7 @@ class Agent:
             keep = set(self.router.top(user_text, k=6))
             tools = [t for t in tools if t["function"]["name"] in keep]
             self.log.record("intent_shortlist", skills=sorted(keep))
+        tools = _fitting(tools, self.history)
         reply = "I couldn't finish within the step limit."
 
         for _ in range(self.config.max_steps):
