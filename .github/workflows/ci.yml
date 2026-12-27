@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.python-version }}" }
-      - run: pip install -e ".[dev,fast]"
+      - run: pip install -e ".[dev,fast,docs]"
       - run: pytest -q
   voice-windows:
     runs-on: windows-latest

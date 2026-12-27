@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
+from .speed import direct_reply
 from .config import Config
 from .llm import LLM
 from .log import ExecutionLog
@@ -75,6 +76,8 @@ def atomic_write_json(path: Path, data) -> None:
 
 
 class Agent:
+    quick_replies = False    # True in interactive use: a simple action's result is the reply
+    on_token = None          # set by voice to hear the first answer as it is written
     background_learning = False    # True in interactive use: reply first, remember afterwards
 
     def __init__(self, llm: LLM, registry: SkillRegistry, config: Config | None = None,
@@ -229,9 +232,10 @@ class Agent:
         tools = _fitting(tools, self.history)
         reply = "I couldn't finish within the step limit."
 
-        for _ in range(self.config.max_steps):
+        for step in range(self.config.max_steps):
+            live = {"on_token": self.on_token} if self.on_token and step == 0 else {}
             last = max(i for i, m in enumerate(self.history) if m["role"] == "user")
-            msg = self.llm.chat(self.history[:last] + ctx + self.history[last:], tools=tools)
+            msg = self.llm.chat(self.history[:last] + ctx + self.history[last:], tools=tools, **live)
             self.history.append(msg)
             calls = msg.get("tool_calls") or []
             if not calls:
@@ -250,6 +254,12 @@ class Agent:
                 self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})
             self.save_state()
+            if self.quick_replies and step == 0 and len(calls) == 1:
+                if quick := direct_reply(fn["name"], out, user_text):
+                    reply = quick
+                    self.history.append({"role": "assistant", "content": reply})
+                    self.log.record("assistant", text=reply)
+                    break
         else:
             self.log.record("max_steps_reached")
 

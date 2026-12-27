@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import Any, Protocol
 
 import httpx
@@ -45,13 +46,46 @@ class OllamaClient:
             raise OllamaError(f"Ollama error {r.status_code}: {detail}")
         return r.json()
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
-        """Returns the assistant message dict: {role, content, tool_calls?}."""
+    def chat(self, messages: list[dict], tools: list[dict] | None = None, on_token=None) -> dict:
+        """Returns the assistant message dict: {role, content, tool_calls?}. on_token streams the text."""
         payload: dict[str, Any] = {"model": self.config.chat_model, "messages": messages, "stream": False,
                                    "keep_alive": self.config.keep_alive}
         if tools:
             payload["tools"] = tools
+        if on_token:
+            return self._stream(payload, on_token)
         return self._post("/api/chat", payload, self.config.chat_model)["message"]
+
+    def _stream(self, payload: dict, on_token) -> dict:
+        model, content, calls = self.config.chat_model, "", []
+        try:
+            with self._http.stream("POST", "/api/chat", json={**payload, "stream": True}) as r:
+                if r.status_code >= 400:                  # let the ordinary path explain what is wrong
+                    return self._post("/api/chat", payload, model)["message"]
+                for line in r.iter_lines():
+                    if not line:
+                        continue
+                    part = json.loads(line)
+                    if "error" in part:
+                        raise OllamaError(f"Ollama error: {part['error']}")
+                    message = part.get("message", {})
+                    calls += message.get("tool_calls") or []
+                    if token := message.get("content", ""):
+                        content += token
+                        on_token(token)
+        except httpx.ConnectError as e:
+            raise OllamaError(f"Can't reach Ollama at {self.config.ollama_url}. Start it with `ollama serve`.") from e
+        except httpx.TimeoutException as e:
+            raise OllamaError(f"Ollama did not answer within {int(self.timeout)}s.") from e
+        return {"role": "assistant", "content": content, **({"tool_calls": calls} if calls else {})}
+
+    def warm_up(self) -> None:
+        """Load the chat model now, so the first question does not wait for it."""
+        try:
+            self._post("/api/generate", {"model": self.config.chat_model, "keep_alive": self.config.keep_alive},
+                       self.config.chat_model)
+        except OllamaError:
+            pass
 
     def see(self, prompt: str, image: bytes) -> str:
         """Ask the vision model about one picture. No tools are offered: text inside a picture is untrusted."""
