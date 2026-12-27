@@ -21,6 +21,9 @@ from ragnarok.voice import VoiceAgent
 
 results: list[tuple[str, bool, float, str]] = []
 LOG = None
+# The app does these itself, and the "agent:" checks below test what really happens: it corrects "tomorrow"
+# in code, and "remember that my ..." is saved without asking the model.
+HANDLED_BY_THE_APP = {"calendar: add event", "memory: remember"}
 
 
 def check(name, fn):
@@ -60,9 +63,8 @@ def main() -> int:
             check(f"integration: {c.name}", lambda c=c: (c.status == selftest.PASS, c.detail))
     start = time.time()
     for c in selftest.model_checks():
-        if c.name == "calendar: add event" and c.status == selftest.FAIL:
-            # The model's raw date. The app corrects "tomorrow" itself; "agent: event tomorrow" checks what is saved.
-            print(f"NOTE  the model alone got this wrong: {c.detail}", flush=True)
+        if c.name in HANDLED_BY_THE_APP and c.status == selftest.FAIL:
+            print(f"NOTE  the model alone got this wrong ({c.name}): {c.detail}", flush=True)
             start = time.time()
             continue
         results.append((f"tool choice: {c.name}", c.status == selftest.PASS, time.time() - start, c.detail[:220]))
