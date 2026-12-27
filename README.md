@@ -100,7 +100,7 @@ The answer names the file and page. The first question after adding files takes 
 
 ### Faster replies
 
-In voice mode a model's answer is spoken sentence by sentence as it is written, the model is loaded when voice starts, and simple actions reply straight from the result without a second model call.
+In voice mode a model's answer is spoken sentence by sentence as it is written, and the model is loaded when voice starts, so you hear the start of an answer sooner. The full answer takes as long as before.
 
 ## Architecture
 

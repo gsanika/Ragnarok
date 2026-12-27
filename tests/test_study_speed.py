@@ -10,7 +10,7 @@ from ragnarok.llm import OllamaClient
 from ragnarok.memory import HashEmbedder
 from ragnarok.runtime import Runtime
 from ragnarok.skills import SkillRegistry
-from ragnarok.speed import Sentences, direct_reply
+from ragnarok.speed import Sentences
 from ragnarok.voice import VoiceAgent
 
 
@@ -71,25 +71,6 @@ def test_tool_calls_written_as_text_are_not_spoken():
     live.feed('{"name": "x"}. ')
     live.finish()
     assert said == []
-
-
-def test_simple_actions_need_one_model_call(tmp_path):
-    registry = SkillRegistry()
-    registry.register(name="add_task", description="x")(lambda title: "task 1 added")
-
-    class Once:
-        calls = 0
-
-        def chat(self, messages, tools=None):
-            Once.calls += 1
-            return {"role": "assistant", "tool_calls": [{"function": {"name": "add_task", "arguments": {"title": "x"}}}]}
-
-    agent = Agent(Once(), registry, Config(data_dir=tmp_path))
-    agent.quick_replies = True
-    assert agent.run("add a task called x") == "Done: task 1 added" and Once.calls == 1
-    assert direct_reply("add_task", "error: no", "add a task") is None
-    assert direct_reply("add_task", "ok", "add a task and email it") is None
-    assert direct_reply("list_events", "none", "am I free on Friday") is None
 
 
 def test_streaming_reads_text_and_tool_calls():
