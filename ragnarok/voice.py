@@ -18,6 +18,7 @@ from . import screen
 from .desktop import APPS
 from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder, parse_teaching, phrase, save_routine
 from .llm import OllamaError
+from .memory_commands import FORGET
 from .skills import normalize_args
 
 WAKE = re.compile(r"^\W*(?:(?:hey|ok|okay)\W+)?(?:rag[\s-]?n[aeo][\s-]?r?[\s-]?(?:o|ö|a)(?:k|ck|g))\b\W*", re.I)
@@ -93,6 +94,9 @@ class VoiceAgent:
     def helper(self, text: str) -> str | None:
         """Reminders, routines, the day summary and personality. None if it is something else."""
         said = phrase(text)
+        forget_memory = FORGET.fullmatch(text.strip().rstrip(".!?"))
+        if forget_memory and not self.confirm("forget", {"memory": forget_memory.group(1)}):
+            return "Okay, I kept it."                  # a confirmed one goes on to the runtime
         question = screen.screen_question(said)
         if question:
             return self.look(question)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Callable
@@ -22,6 +23,44 @@ SYSTEM_PROMPT = (
     "succeeded. If a tool result says PENDING or error, tell the user exactly that."
 )
 MAX_HISTORY = 30
+
+
+_MENTIONS_DATE = re.compile(
+    r"\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week(?:end)?|month|year|next|due|by|days?|date|"
+    r"january|february|march|april|may|june|july|august|september|october|november|december|\d+(?:st|nd|rd|th))\b|\d[-/]\d", re.I)
+
+
+_ASKS_TASK = re.compile(r"\b(?:add|create|make)\b.*\b(?:task|to-?do)\b", re.I)
+
+
+_OTHER_DAY = re.compile(r"\b(?:day after|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b", re.I)
+_DATE_ARG = {"add_event": "start", "add_task": "due"}
+
+
+def _fix_dates(skill: str, args: dict, said: str) -> dict:
+    """Small models get dates wrong, so settle the clear cases here."""
+    key = _DATE_ARG.get(skill)
+    if skill == "add_task" and _ASKS_TASK.search(said) and not _MENTIONS_DATE.search(said):
+        return {k: v for k, v in args.items() if k != "due"}                  # invented due date
+    if key and args.get(key) and re.search(r"\btomorrow\b", said, re.I) and not _OTHER_DAY.search(said):
+        day = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        return {**args, key: day + str(args[key])[10:]}                       # keep the time
+    return args
+
+
+_GREETING = re.compile(r"\W*(?:say )?(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening|night))(?: there| ragnarok)?\W*", re.I)
+_ABOUT_MAIL = re.compile(r"\b(?:e-?mails?|mails?|send|reply|message)\b", re.I)
+SEND_SKILLS = {"send_email", "gmail_send", "outlook_send_mail"}
+
+
+def _fitting(tools: list[dict], history: list[dict]) -> list[dict]:
+    """A small model will use whatever it is handed, so leave out tools the words give no reason for."""
+    said = [m.get("content") or "" for m in history if m["role"] == "user"]
+    if _GREETING.fullmatch(said[-1]):
+        return []
+    if any(_ABOUT_MAIL.search(text) for text in said[-3:]):       # a follow-up like "yes, do it" still counts
+        return tools
+    return [t for t in tools if t["function"]["name"] not in SEND_SKILLS]
 
 
 def always_deny(skill_name: str, args: dict) -> bool:
@@ -184,9 +223,10 @@ class Agent:
         tools = [t for t in self.registry.tools()
                  if self.policy is None or self.policy.allows(t["function"]["name"])]
         if self.router is not None:
-            keep = set(self.router.top(user_text, k=6)) | {"remember", "recall"}    # memory is always on offer
+            keep = set(self.router.top(user_text, k=6))
             tools = [t for t in tools if t["function"]["name"] in keep]
             self.log.record("intent_shortlist", skills=sorted(keep))
+        tools = _fitting(tools, self.history)
         reply = "I couldn't finish within the step limit."
 
         for _ in range(self.config.max_steps):
@@ -204,6 +244,8 @@ class Agent:
                 self.log.record("tool_call", skill=fn["name"], args=args)
                 if isinstance(args, str):
                     fn["arguments"] = {}  # keep history valid for the next Ollama request
+                if isinstance(args, dict):
+                    args = fn["arguments"] = _fix_dates(fn["name"], args, user_text)
                 out = self._run_tool(fn["name"], args)
                 self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})

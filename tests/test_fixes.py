@@ -4,12 +4,12 @@ import threading
 import pytest
 
 from ragnarok import builtin_skills
-from ragnarok.agent import Agent
+from ragnarok.agent import Agent, _fitting, _fix_dates
 from ragnarok.config import Config
 from ragnarok.integrations import register_integrations
 from ragnarok.memory import HashEmbedder, MemoryManager, MemoryStore
 from ragnarok.permissions import Policy
-from ragnarok.planner import Orchestrator, Plan, Task, Verified
+from ragnarok.planner import Orchestrator, Plan, Task, Verified, make_plan, stated_steps
 from ragnarok.skills import SkillRegistry, registry
 
 
@@ -86,3 +86,51 @@ def test_no_due_date_words_are_accepted(tmp_path):
     reg = SkillRegistry()
     register_integrations(reg, tmp_path)
     assert reg.get("add_task").func("revise", due="None").endswith("added")
+
+
+def test_spelled_out_steps_need_no_planner():
+    class NoModel:
+        def chat(self, messages, tools=None):
+            raise AssertionError("the steps are already given")
+
+    plan = make_plan(NoModel(), "Add a task called buy milk, then save a note called plan.md that says study at 5pm.", [])
+    assert [t.description for t in plan.tasks] == ["Add a task called buy milk", "save a note called plan.md that says study at 5pm"]
+    assert plan.tasks[1].deps == ["t1"]
+    assert stated_steps("if it rains then remind me") == [] and stated_steps("write a poem") == []
+
+
+@pytest.mark.parametrize("said, due", [("add a task called buy milk", ""), ("add a task to buy milk by Friday", "2027-01-01")])
+def test_due_date_is_kept_only_when_the_user_gave_one(tmp_path, said, due):
+    seen = []
+    reg = SkillRegistry()
+    reg.register(name="add_task", description="x")(lambda title, due="": seen.append(due) or "ok")
+
+    class Inventing:
+        replies = [{"role": "assistant", "tool_calls": [{"function": {"name": "add_task", "arguments": {"title": "buy milk", "due": "2027-01-01"}}}]},
+                   {"role": "assistant", "content": "done"}]
+
+        def chat(self, messages, tools=None):
+            return self.replies.pop(0)
+
+    Agent(Inventing(), reg, Config(data_dir=tmp_path)).run(said)
+    assert seen == [due]
+
+
+def test_tomorrow_is_worked_out_in_code():
+    tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+    wrong = {"title": "Dentist", "start": "2030-01-09T15:00"}
+    assert _fix_dates("add_event", wrong, "dentist tomorrow at 3pm")["start"] == f"{tomorrow}T15:00"
+    assert _fix_dates("add_event", wrong, "dentist the day after tomorrow") == wrong
+    assert _fix_dates("add_task", {"title": "x", "due": "2030-01-09"}, "Add a task called x.") == {"title": "x"}
+
+
+@pytest.mark.parametrize("said, offered", [
+    (["Say hello."], []),
+    (["add a task"], ["add_task"]),
+    (["send an email to a@b.com"], ["add_task", "send_email"]),
+    (["draft a mail to Sam", "yes do it"], ["add_task", "send_email"]),
+])
+def test_tools_are_offered_only_when_the_words_fit(said, offered):
+    tools = [{"function": {"name": n}} for n in ("add_task", "send_email")]
+    history = [{"role": "user", "content": s} for s in said]
+    assert [t["function"]["name"] for t in _fitting(tools, history)] == offered
