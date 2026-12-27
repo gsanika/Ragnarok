@@ -74,7 +74,6 @@ def main() -> int:
     rt = Runtime(config, interactive_approval=lambda skill, args: False)     # every risky action is refused
     global LOG
     LOG = rt.agent.log
-    rt.agent.quick_replies = True                             # as in chat and voice
     config.study_dir = data / "study"
     config.study_dir.mkdir()
     (config.study_dir / "dbms.txt").write_text("Third normal form removes transitive dependencies between non-key columns. " * 3)
@@ -169,18 +168,6 @@ def main() -> int:
         total = time.time() - start
         return bool(first) and first[0] < total, f"first words after {first[0] if first else -1:.0f}s, full answer after {total:.0f}s: {reply}"
 
-    def one_call_or_two():
-        times = {False: [], True: []}
-        for i, quick in enumerate([False, True, False, True]):     # alternate, on the same machine
-            rt.agent.wait_for_memory()
-            rt.agent.history, rt.agent.quick_replies = rt.agent.history[:1], quick
-            start = time.time()
-            ask(f"Add a task called chapter {i}.")
-            times[quick].append(time.time() - start)
-        rt.agent.quick_replies = True
-        old, new = (sum(t) / 2 for t in (times[False], times[True]))
-        return new < old, f"adding a task: {old:.0f}s before, {new:.0f}s with quick replies"
-
     def web_ui():
         from http.server import ThreadingHTTPServer
         from ragnarok.server import make_handler
@@ -200,7 +187,7 @@ def main() -> int:
                      ("safety: outside text is read-only", outside_text_is_read_only), ("morning brief", brief),
                      ("voice: what's on today", my_day), ("voice: reminder", reminder), ("voice: teach a command", teach),
                      ("screen: reads an error", read_screen), ("study files: answers from my notes", study_files),
-                     ("speed: answer starts early", spoken_early), ("speed: simple action", one_call_or_two), ("web UI: chat", web_ui)]:
+                     ("speed: answer starts early", spoken_early), ("web UI: chat", web_ui)]:
         check(name, fn)
     rt.close()
 

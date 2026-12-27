@@ -1,4 +1,4 @@
-"""Answer sooner: speak sentences as they are written, and skip a second model call when a tool says it all."""
+"""Answer sooner: speak sentences as they are written."""
 from __future__ import annotations
 
 import queue
@@ -6,25 +6,6 @@ import re
 import threading
 
 _END = re.compile(r"(?<=[.!?])\s+|\n+")
-_DONE = {"add_task", "add_event", "complete_task", "write_note", "send_email", "delete_note", "delete_event",
-         "open_app", "open_website", "search_web", "media_control", "system_status", "take_screenshot",
-         "lock_screen", "close_app"}
-_SHOW = {"list_tasks", "list_events", "list_notes", "check_email", "find_files"}
-_ASKS_TO_SEE = re.compile(r"\W*(?:show|list|check|find|what (?:are|is|do i have)|do i have|any)\b", re.I)
-_SEVERAL = re.compile(r"\b(?:and|then|also)\b|,", re.I)
-
-
-def direct_reply(skill: str, result: str, said: str) -> str | None:
-    """The tool's own result as the reply, when nothing is left for the model to add."""
-    if result.startswith(("error", "PENDING")) or _SEVERAL.search(said):
-        return None
-    if skill in _DONE:
-        return f"Done: {result}"
-    if skill in _SHOW and _ASKS_TO_SEE.match(said):
-        return result
-    return None
-
-
 class Sentences:
     """Collect streamed text and hand over each finished sentence, on its own thread."""
 
