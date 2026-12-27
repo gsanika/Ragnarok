@@ -6,6 +6,8 @@ import re
 import threading
 
 _END = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
 class Sentences:
     """Collect streamed text and hand over each finished sentence, on its own thread."""
 
