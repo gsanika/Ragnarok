@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from ragnarok.agent import Agent
+from ragnarok.agent import Agent, _fitting
 from ragnarok.config import Config
 from ragnarok.documents import pages, study_command
 from ragnarok.llm import OllamaClient
@@ -122,3 +122,10 @@ def test_reads_pdf_text(tmp_path):
     path = tmp_path / "a.pdf"
     path.write_bytes(_pdf("Paging avoids external fragmentation"))
     assert "Paging avoids external fragmentation" in pages(path)[0]
+
+
+def test_remember_tool_only_when_asked():
+    tools = [{"function": {"name": n}} for n in ("remember", "recall")]
+    names = lambda said: [t["function"]["name"] for t in _fitting(tools, [{"role": "user", "content": said}])]
+    assert names("explain what an operating system does") == ["recall"]
+    assert names("remember that I like tea") == ["remember", "recall"]
