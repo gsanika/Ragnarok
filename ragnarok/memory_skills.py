@@ -3,7 +3,7 @@ from .skills import SkillRegistry
 
 
 def register_memory_skills(reg: SkillRegistry, memory) -> None:
-    @reg.register(description="Save a durable fact about the user to long-term memory. Write a full sentence, e.g. 'The user\'s favourite food is dosa'.")
+    @reg.register(description="Save a durable fact about the user to long-term memory. Write a full sentence, for example: The user likes dosa.")
     def remember(fact: str) -> str:
         return f"saved as memory #{memory.remember(fact, importance=0.7, source='user')}"
 
