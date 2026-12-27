@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from ragnarok import builtin_skills
-from ragnarok.agent import Agent, _fix_dates
+from ragnarok.agent import Agent, _fitting, _fix_dates
 from ragnarok.config import Config
 from ragnarok.integrations import register_integrations
 from ragnarok.memory import HashEmbedder, MemoryManager, MemoryStore
@@ -122,3 +122,15 @@ def test_tomorrow_is_worked_out_in_code():
     assert _fix_dates("add_event", wrong, "dentist tomorrow at 3pm")["start"] == f"{tomorrow}T15:00"
     assert _fix_dates("add_event", wrong, "dentist the day after tomorrow") == wrong
     assert _fix_dates("add_task", {"title": "x", "due": "2030-01-09"}, "Add a task called x.") == {"title": "x"}
+
+
+@pytest.mark.parametrize("said, offered", [
+    (["Say hello."], []),
+    (["add a task"], ["add_task"]),
+    (["send an email to a@b.com"], ["add_task", "send_email"]),
+    (["draft a mail to Sam", "yes do it"], ["add_task", "send_email"]),
+])
+def test_tools_are_offered_only_when_the_words_fit(said, offered):
+    tools = [{"function": {"name": n}} for n in ("add_task", "send_email")]
+    history = [{"role": "user", "content": s} for s in said]
+    assert [t["function"]["name"] for t in _fitting(tools, history)] == offered
