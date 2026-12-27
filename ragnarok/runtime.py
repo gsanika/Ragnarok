@@ -20,7 +20,7 @@ from .llm import OllamaClient, OllamaError
 from .memory import HashEmbedder, MemoryManager, MemoryStore
 from .memory_skills import register_memory_skills
 from .permissions import ApprovalStore, Policy
-from .planner import Orchestrator, Plan, make_plan
+from .planner import Orchestrator, Plan, Verified, make_plan
 from .proactive import morning_brief
 from .skills import normalize_args, registry
 from .triggers import DailyTrigger, EmailTrigger, FileWatchTrigger, TriggerRunner
@@ -75,7 +75,9 @@ class Runtime:
                     deferred_approvals=self.agent.deferred_approvals)
         sub.state_path = self.config.data_dir / "state_subtask.json"
         ctx = "\n".join(f"Result of {k}: {v[:800]}" for k, v in context.items())
-        return sub.run((f"Context from earlier steps:\n{ctx}\n\n" if ctx else "") + prompt)
+        reply = sub.run((f"Context from earlier steps:\n{ctx}\n\n" if ctx else "") + prompt)
+        worked = sub.tool_outcomes and all(sub.tool_outcomes)
+        return Verified(reply) if worked else reply
 
     # ---- public API
     def chat(self, text: str) -> str:
@@ -191,4 +193,5 @@ class Runtime:
 
     def close(self) -> None:
         if self.runner: self.runner.stop()
+        self.agent.wait_for_memory(timeout=120)
         self.store.close()

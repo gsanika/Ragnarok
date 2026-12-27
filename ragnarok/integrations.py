@@ -95,7 +95,7 @@ def _when(s: str) -> str:
 
 
 def _day(s: str) -> str:
-    if not s:
+    if not s or s.strip().lower() in ("none", "null", "n/a", "no date", "no due date"):
         return ""
     try:
         return dt.date.fromisoformat(s.strip()[:10]).isoformat()

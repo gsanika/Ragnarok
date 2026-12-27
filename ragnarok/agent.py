@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -15,7 +16,8 @@ from .skills import SkillRegistry, normalize_args
 
 SYSTEM_PROMPT = (
     "You are Ragnarok, a private personal assistant running entirely on the user's "
-    "machine. Use the provided tools when they help. Be concise. "
+    "machine. Use the provided tools when they help. For greetings, chat and general questions, just answer "
+    "in plain words and never say that no function matches. Be concise. "
     "Never say an action was done (sent, saved, deleted, scheduled) unless a tool result in this conversation says it "
     "succeeded. If a tool result says PENDING or error, tell the user exactly that."
 )
@@ -34,6 +36,8 @@ def atomic_write_json(path: Path, data) -> None:
 
 
 class Agent:
+    background_learning = False    # True in interactive use: reply first, remember afterwards
+
     def __init__(self, llm: LLM, registry: SkillRegistry, config: Config | None = None,
                  approve: Callable[[str, dict], bool] = always_deny, memory=None,
                  policy=None, restore: bool = False, router=None,
@@ -49,6 +53,7 @@ class Agent:
         self.state_path = self.config.data_dir / "state.json"
         self.history: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self._blocked: list[tuple[str, str, str]] = []   # risky actions that did NOT happen this turn
+        self._learning: threading.Thread | None = None
         if restore:
             self.load_state()
 
@@ -133,11 +138,27 @@ class Agent:
             self._flag(skill, "failed", f"{type(e).__name__}: {e}")
             return f"error: {type(e).__name__}: {e}"
 
+    def _learn(self, user_text: str, reply: str) -> None:
+        """Extract facts. In the background the reply is not held up by a second model call."""
+        if not self.background_learning:
+            self.memory.extract_and_store(self.llm, user_text, reply)
+            return
+        self.wait_for_memory()
+        self._learning = threading.Thread(target=self.memory.extract_and_store, args=(self.llm, user_text, reply), daemon=True)
+        self._learning.start()
+
+    def wait_for_memory(self, timeout: float | None = None) -> None:
+        if self._learning:
+            self._learning.join(timeout)
+
     @staticmethod
     def _now_message() -> dict:
         """Small models don't know today's date; without this 'tomorrow 3pm' becomes a wrong calendar entry."""
         n = dt.datetime.now().astimezone()
+        day = lambda i: f"{n + dt.timedelta(days=i):%A} {n + dt.timedelta(days=i):%Y-%m-%d}"
+        week = ", ".join(day(i) for i in range(2, 8))
         return {"role": "system", "content": (
+            f"Tomorrow is {day(1)}. After that: {week}. "
             f"Current date and time: {n:%A %d %B %Y, %H:%M} ({n.tzname()}, UTC{n:%z}). Use it to turn words like today, "
             "tomorrow or Friday into exact dates (YYYY-MM-DD) and times (24-hour HH:MM) when calling tools.")}
 
@@ -155,6 +176,7 @@ class Agent:
     def run(self, user_text: str) -> str:
         self.history.append({"role": "user", "content": user_text})
         self._blocked = []
+        self.tool_outcomes: list[bool] = []
         self.log.record("user", text=user_text)
         if self.memory:
             self.memory.log_episode("user", user_text)
@@ -162,13 +184,14 @@ class Agent:
         tools = [t for t in self.registry.tools()
                  if self.policy is None or self.policy.allows(t["function"]["name"])]
         if self.router is not None:
-            keep = set(self.router.top(user_text, k=6))
+            keep = set(self.router.top(user_text, k=6)) | {"remember", "recall"}    # memory is always on offer
             tools = [t for t in tools if t["function"]["name"] in keep]
             self.log.record("intent_shortlist", skills=sorted(keep))
         reply = "I couldn't finish within the step limit."
 
         for _ in range(self.config.max_steps):
-            msg = self.llm.chat(self.history[:1] + ctx + self.history[1:], tools=tools)
+            last = max(i for i, m in enumerate(self.history) if m["role"] == "user")
+            msg = self.llm.chat(self.history[:last] + ctx + self.history[last:], tools=tools)
             self.history.append(msg)
             calls = msg.get("tool_calls") or []
             if not calls:
@@ -182,6 +205,7 @@ class Agent:
                 if isinstance(args, str):
                     fn["arguments"] = {}  # keep history valid for the next Ollama request
                 out = self._run_tool(fn["name"], args)
+                self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})
             self.save_state()
         else:
@@ -199,7 +223,9 @@ class Agent:
 
         if self.memory:
             self.memory.log_episode("assistant", reply)
-            self.memory.extract_and_store(self.llm, user_text, reply)
+            # The viewer role handles outside text (email, dropped files): never turn that into "facts".
+            if self.policy is None or self.policy.role != "viewer":
+                self._learn(user_text, reply)
         self._trim()
         self.save_state()
         return reply
