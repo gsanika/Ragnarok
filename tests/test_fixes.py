@@ -9,7 +9,7 @@ from ragnarok.config import Config
 from ragnarok.integrations import register_integrations
 from ragnarok.memory import HashEmbedder, MemoryManager, MemoryStore
 from ragnarok.permissions import Policy
-from ragnarok.planner import Orchestrator, Plan, Task, Verified
+from ragnarok.planner import Orchestrator, Plan, Task, Verified, make_plan, stated_steps
 from ragnarok.skills import SkillRegistry, registry
 
 
@@ -86,3 +86,31 @@ def test_no_due_date_words_are_accepted(tmp_path):
     reg = SkillRegistry()
     register_integrations(reg, tmp_path)
     assert reg.get("add_task").func("revise", due="None").endswith("added")
+
+
+def test_spelled_out_steps_need_no_planner():
+    class NoModel:
+        def chat(self, messages, tools=None):
+            raise AssertionError("the steps are already given")
+
+    plan = make_plan(NoModel(), "Add a task called buy milk, then save a note called plan.md that says study at 5pm.", [])
+    assert [t.description for t in plan.tasks] == ["Add a task called buy milk", "save a note called plan.md that says study at 5pm"]
+    assert plan.tasks[1].deps == ["t1"]
+    assert stated_steps("if it rains then remind me") == [] and stated_steps("write a poem") == []
+
+
+@pytest.mark.parametrize("said, due", [("add a task called buy milk", ""), ("add a task to buy milk by Friday", "2027-01-01")])
+def test_due_date_is_kept_only_when_the_user_gave_one(tmp_path, said, due):
+    seen = []
+    reg = SkillRegistry()
+    reg.register(name="add_task", description="x")(lambda title, due="": seen.append(due) or "ok")
+
+    class Inventing:
+        replies = [{"role": "assistant", "tool_calls": [{"function": {"name": "add_task", "arguments": {"title": "buy milk", "due": "2027-01-01"}}}]},
+                   {"role": "assistant", "content": "done"}]
+
+        def chat(self, messages, tools=None):
+            return self.replies.pop(0)
+
+    Agent(Inventing(), reg, Config(data_dir=tmp_path)).run(said)
+    assert seen == [due]

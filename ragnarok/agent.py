@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Callable
@@ -22,6 +23,11 @@ SYSTEM_PROMPT = (
     "succeeded. If a tool result says PENDING or error, tell the user exactly that."
 )
 MAX_HISTORY = 30
+
+
+_MENTIONS_DATE = re.compile(
+    r"\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week(?:end)?|month|year|next|due|by|days?|date|"
+    r"january|february|march|april|may|june|july|august|september|october|november|december|\d+(?:st|nd|rd|th))\b|\d[-/]\d", re.I)
 
 
 def always_deny(skill_name: str, args: dict) -> bool:
@@ -204,6 +210,8 @@ class Agent:
                 self.log.record("tool_call", skill=fn["name"], args=args)
                 if isinstance(args, str):
                     fn["arguments"] = {}  # keep history valid for the next Ollama request
+                if fn["name"] == "add_task" and isinstance(args, dict) and not _MENTIONS_DATE.search(user_text):
+                    args = {k: v for k, v in args.items() if k != "due"}    # small models invent due dates
                 out = self._run_tool(fn["name"], args)
                 self.tool_outcomes.append(not out.startswith(("error", "PENDING")))
                 self.history.append({"role": "tool", "content": out, "tool_name": fn["name"]})
