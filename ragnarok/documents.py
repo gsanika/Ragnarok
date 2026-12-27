@@ -55,6 +55,10 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2}
 
 
+def _name_words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", text.lower())) - {"the", "a"}
+
+
 def _cosine(a, b) -> float:
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(x * x for x in b))
     return sum(x * y for x, y in zip(a, b)) / norm if norm else 0.0
@@ -103,7 +107,8 @@ class Library:
 
     def search(self, question: str, name_hint: str = "", k: int = 4) -> list[tuple[str, int, str]]:
         files, _ = self.index()
-        named = {key for key in files if name_hint and _words(name_hint) <= _words(Path(key).stem.replace("_", " "))}
+        hint = _name_words(name_hint)                  # short subjects (OS, AI, CN) count here
+        named = {key for key in files if hint and hint <= _name_words(Path(key).stem)}
         query, wanted = self.embedder.embed([question])[0], _words(question)
         scored = [(_cosine(query, v) + 0.5 * len(wanted & _words(text)) / max(len(wanted), 1), key, page, text)
                   for key, f in files.items() if not named or key in named for page, text, v in f["parts"]]
@@ -111,7 +116,9 @@ class Library:
 
     def answer(self, llm, question: str, name_hint: str = "", on_token=None) -> str:
         if not question:
-            names = [str(f.relative_to(self.folder)) for f in self.files()]
+            files, failed = self.index()
+            names = [key if files[key]["parts"] else f"{key} (no readable text, maybe scanned)" for key in files]
+            names += [f"{key} (could not be opened)" for key in failed]
             return "\n".join(names) if names else self._empty()
         found = self.search(question, name_hint)
         if not found:
@@ -121,6 +128,8 @@ class Library:
                     {"role": "user", "content": f"Passages:\n{passages}\n\nQuestion: {question}"}]
         extra = {"on_token": on_token} if on_token else {}
         reply = llm.chat(messages, **extra).get("content", "").strip()
+        if re.search(r"(?:could not|couldn't|cannot|can't) find", reply, re.I):
+            return reply                                # naming a page here would suggest it was found
         return f"{reply} (From {found[0][0]}, page {found[0][1]}.)"
 
     def _empty(self) -> str:

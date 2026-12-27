@@ -193,6 +193,8 @@ class VoiceAgent:
         said = live.text.strip()
         if said and reply.startswith(said):
             reply = reply[len(said):].strip()          # only what was not heard yet, such as the source
+        elif said.endswith(reply.strip()):
+            reply = ""                                 # heard already, after some words before a tool ran
         if reply:
             self.speak(reply)
 
