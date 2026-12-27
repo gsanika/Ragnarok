@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from ragnarok import builtin_skills
-from ragnarok.agent import Agent
+from ragnarok.agent import Agent, _fix_dates
 from ragnarok.config import Config
 from ragnarok.integrations import register_integrations
 from ragnarok.memory import HashEmbedder, MemoryManager, MemoryStore
@@ -114,3 +114,11 @@ def test_due_date_is_kept_only_when_the_user_gave_one(tmp_path, said, due):
 
     Agent(Inventing(), reg, Config(data_dir=tmp_path)).run(said)
     assert seen == [due]
+
+
+def test_tomorrow_is_worked_out_in_code():
+    tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+    wrong = {"title": "Dentist", "start": "2030-01-09T15:00"}
+    assert _fix_dates("add_event", wrong, "dentist tomorrow at 3pm")["start"] == f"{tomorrow}T15:00"
+    assert _fix_dates("add_event", wrong, "dentist the day after tomorrow") == wrong
+    assert _fix_dates("add_task", {"title": "x", "due": "2030-01-09"}, "Add a task called x.") == {"title": "x"}
