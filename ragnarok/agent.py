@@ -67,6 +67,9 @@ def _fitting(tools: list[dict], history: list[dict]) -> list[dict]:
     return [t for t in tools if t["function"]["name"] not in skip]
 
 
+_ABOUT_ME = re.compile(r"\b(?:i|i'm|i've|i'd|my|we|our)\b", re.I)
+
+
 def always_deny(skill_name: str, args: dict) -> bool:
     return False
 
@@ -186,6 +189,8 @@ class Agent:
         """Extract facts. In the background the reply is not held up by a second model call."""
         if not self.background_learning:
             self.memory.extract_and_store(self.llm, user_text, reply)
+            return
+        if not _ABOUT_ME.search(user_text):     # this call keeps the model busy and delays the next request
             return
         self.wait_for_memory()
         self._learning = threading.Thread(target=self.memory.extract_and_store, args=(self.llm, user_text, reply), daemon=True)

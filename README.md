@@ -100,6 +100,9 @@ The answer names the file and page. The first question after adding files takes 
 
 ### Faster replies
 
+These are answered at once, without the model: the time and date, sums ("calculate 137 * 29"), "add a task revise DBMS by Friday", "complete task <id>", "show my tasks", "show my calendar", "list my notes", and the memory commands above. Say it differently or add more to the sentence and the model handles it.
+
+
 In voice mode a model's answer is spoken sentence by sentence as it is written, and the model is loaded when voice starts, so you hear the start of an answer sooner. The full answer takes as long as before.
 
 ## Architecture
