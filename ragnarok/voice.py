@@ -16,6 +16,8 @@ from pathlib import Path
 
 from . import screen
 from .desktop import APPS
+from .documents import study_command
+from .speed import Sentences
 from .helpers import LINES, Personality, Reminders, load_routines, parse_reminder, parse_teaching, phrase, save_routine
 from .llm import OllamaError
 from .memory_commands import FORGET
@@ -97,6 +99,8 @@ class VoiceAgent:
         forget_memory = FORGET.fullmatch(text.strip().rstrip(".!?"))
         if forget_memory and not self.confirm("forget", {"memory": forget_memory.group(1)}):
             return "Okay, I kept it."                  # a confirmed one goes on to the runtime
+        if study_command(text):                        # before quick commands: "search my notes" is not a web search
+            return self.rt.chat(text)
         question = screen.screen_question(said)
         if question:
             return self.look(question)
@@ -177,6 +181,23 @@ class VoiceAgent:
             return result.removeprefix("error: ")
         return self.personality.flavour(result) if "\n" not in result else result
 
+    def answer(self, text: str) -> None:
+        """Handle a request, speaking a model's answer sentence by sentence while it is written."""
+        live = Sentences(self.speak)
+        self.rt.agent.on_token = live.feed
+        try:
+            reply = self.handle(text)
+        finally:
+            self.rt.agent.on_token = None
+            live.finish()
+        said = live.text.strip()
+        if said and reply.startswith(said):
+            reply = reply[len(said):].strip()          # only what was not heard yet, such as the source
+        elif said.endswith(reply.strip()):
+            reply = ""                                 # heard already, after some words before a tool ran
+        if reply:
+            self.speak(reply)
+
     def _announce(self, stop: threading.Event) -> None:
         while not stop.is_set():
             for text in self.reminders.pop_due():
@@ -186,6 +207,8 @@ class VoiceAgent:
     def run(self, wake_word: bool = False) -> None:
         self.speak("Ragnarok is listening.")
         self.look_delay = 0 if wake_word else 4        # without the wake word, our own window is in front
+        if warm := getattr(getattr(self.rt, "llm", None), "warm_up", None):
+            threading.Thread(target=warm, daemon=True).start()
         stop = threading.Event()
         threading.Thread(target=self._announce, args=(stop,), daemon=True).start()
         try:
@@ -212,7 +235,7 @@ class VoiceAgent:
                     self.speak("Goodbye.")
                     return
                 try:
-                    self.speak(self.handle(text))
+                    self.answer(text)
                 except Exception as e:                  # a model or tool failure must not end the session
                     self.speak(f"Something went wrong: {e}")
             except (KeyboardInterrupt, EOFError):
