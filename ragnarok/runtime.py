@@ -15,6 +15,7 @@ from .config import Config
 from .crypto import Vault
 from .desktop import register_desktop
 from .integrations import imap_fetch_unseen, imap_settings, register_integrations
+from .instant import instant_reply
 from .intent import SkillRouter
 from .llm import OllamaClient, OllamaError
 from .memory import HashEmbedder, MemoryManager, MemoryStore
@@ -86,13 +87,16 @@ class Runtime:
         with self._lock:
             self._flush_notes()
             reply = memory_command(text, self.memory, self.policy)
+            kind = "memory_command"
+            if reply is None:
+                reply, kind = instant_reply(text, self.registry, self.policy), "instant_reply"
             if reply is None:
                 if asked := study_command(text):          # document text is untrusted: no tools, no history
                     self.agent.log.record("study_question", text=text)
                     library = Library(self.config.study_dir, self.config.data_dir, self.memory.embedder, self.store.vault)
                     return library.answer(self.agent.llm, *asked, on_token=self.agent.on_token)
                 return self.agent.run(text)
-            self.agent.log.record("memory_command", text=text)
+            self.agent.log.record(kind, text=text)
             self.agent.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
             self.agent.save_state()
             return reply
