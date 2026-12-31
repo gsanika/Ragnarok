@@ -324,7 +324,14 @@ def register_ics(reg: SkillRegistry, data_dir: Path) -> None:
     @reg.register(description="Import events from an .ics file saved in the notes folder (floating/UTC times).")
     def import_calendar(name: str) -> str:
         text = _safe(Path(data_dir) / "notes", name).read_text(encoding="utf-8", errors="replace")
-        text = re.sub(r"\r?\n[ \t]", "", text)                      # unfold lines
+        text = re.sub(r"\n{2,}", "\n", text.replace("\r\n", "\n").replace("\r", "\n"))
+        unfolded = []
+        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+            if line.startswith((" ", "\t")) and unfolded:
+                unfolded[-1] += line.lstrip(" \t")
+            else:
+                unfolded.append(line)
+        text = "\n".join(unfolded)                                  # unfold RFC 5545 continuation lines
         added, cur = 0, events()
         for block in re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", text, re.S):
             g = lambda k: (re.search(rf"^{k}[^:\n]*:(.+)$", block, re.M) or [None, ""])[1].strip()

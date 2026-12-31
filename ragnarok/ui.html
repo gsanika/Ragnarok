@@ -99,6 +99,9 @@ h1 { margin: 5px 0 4px; font-size: clamp(27px,3vw,35px); line-height: 1.18; lett
 .card-subtitle { margin: 2px 0 0 37px; color: var(--muted); font-size: 11px; }
 .count { min-width: 23px; height: 23px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); text-align: center; font-size: 11px; }
 .chat-body { display: flex; flex-direction: column; gap: 13px; min-height: 235px; max-height: 390px; padding: 17px 18px; overflow: auto; }
+.quick-prompts { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 18px 12px; }
+.quick-prompts button { min-height: 31px; padding: 5px 10px; border-radius: 99px; color: #c7c9cf; background: #1b1e24; font-size: 11px; }
+.quick-prompts button:hover { color: var(--text); border-color: rgba(211,169,67,.38); }
 .welcome { margin: auto; padding: 22px 12px; text-align: center; }
 .welcome-mark { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 12px; border: 1px solid rgba(211,169,67,.2); border-radius: 14px; color: var(--gold); background: var(--gold-soft); font-size: 23px; }
 .welcome-title { font-size: 14px; font-weight: 650; }
@@ -108,7 +111,9 @@ h1 { margin: 5px 0 4px; font-size: clamp(27px,3vw,35px); line-height: 1.18; lett
 .message-label { margin-bottom: 4px; color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .message.user .message-label { color: var(--gold); }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.composer { display: flex; gap: 9px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); background: rgba(255,255,255,.012); }
+.thinking-dots::after { content: "•••"; display: inline-block; margin-left: 4px; color: var(--gold); letter-spacing: 2px; animation: thinking 1s infinite steps(4,end); }
+@keyframes thinking { 0%,20% { opacity:.25 } 50% { opacity:1 } 100% { opacity:.25 } }
+.composer { display: flex; gap: 9px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--line); background: rgba(255,255,255,.012); }
 input {
   min-width: 0; color: var(--text); border: 1px solid var(--line); outline: none; background: #121419;
   border-radius: 8px; transition: border-color .15s, box-shadow .15s;
@@ -116,6 +121,14 @@ input {
 input:focus { border-color: rgba(211,169,67,.58); box-shadow: 0 0 0 3px rgba(211,169,67,.08); }
 input::placeholder { color: #737782; }
 #msg { flex: 1; height: 40px; padding: 0 12px; }
+textarea {
+  flex: 1; min-width: 0; min-height: 40px; max-height: 120px; resize: vertical;
+  padding: 9px 12px; color: var(--text); border: 1px solid var(--line); outline: none;
+  background: #121419; border-radius: 8px; line-height: 20px;
+  transition: border-color .15s, box-shadow .15s;
+}
+textarea:focus { border-color: rgba(211,169,67,.58); box-shadow: 0 0 0 3px rgba(211,169,67,.08); }
+textarea::placeholder { color: #737782; }
 button {
   min-height: 35px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px;
   background: #20232a; cursor: pointer; transition: background .15s,border-color .15s,transform .15s;
@@ -128,6 +141,9 @@ button:disabled { opacity: .55; cursor: wait; }
 .danger { color: var(--red); }
 .success { color: var(--green); }
 .small-button { min-height: 30px; padding: 5px 9px; font-size: 11px; }
+.composer button { height: 40px; }
+.brief-text { min-height: 72px; color: #b9bcc5; white-space: pre-wrap; line-height: 1.65; }
+.brief-actions { display: flex; justify-content: flex-end; padding: 0 16px 13px; }
 .section-content { padding: 13px 16px; }
 .approval-list, .memory-list { display: grid; gap: 9px; }
 .empty { padding: 18px 12px; color: var(--muted); text-align: center; font-size: 12px; }
@@ -168,6 +184,8 @@ button:disabled { opacity: .55; cursor: wait; }
   .metric-value { font-size: 17px; }
   .grid { grid-template-columns: 1fr; }
   .page-heading { align-items: flex-start; }
+  .quick-prompts { margin-right: 14px; margin-left: 14px; }
+  .quick-prompts button { flex: 1 1 auto; }
   .date-label { display: none; }
 }
 @media(max-width:480px) {
@@ -242,8 +260,13 @@ button:disabled { opacity: .55; cursor: wait; }
                 <div class="welcome-copy">Your conversation is handled by your local assistant.</div>
               </div>
             </div>
+            <div class="quick-prompts" aria-label="Suggested prompts">
+              <button type="button" data-prompt="Summarize what I should focus on today">Plan my day</button>
+              <button type="button" data-prompt="List my current tasks and reminders">Review tasks</button>
+              <button type="button" data-prompt="What do you remember about me?">My memories</button>
+            </div>
             <form class="composer" id="chatForm">
-              <input id="msg" autocomplete="off" placeholder="Message your assistant..." aria-label="Message your assistant">
+              <textarea id="msg" rows="1" placeholder="Message your assistant..." aria-label="Message your assistant"></textarea>
               <button class="primary" id="sendButton" type="submit">Send <span aria-hidden="true">↗</span></button>
             </form>
           </section>
@@ -265,6 +288,16 @@ button:disabled { opacity: .55; cursor: wait; }
           </section>
         </div>
         <div class="column">
+          <section class="card" id="daily-brief">
+            <div class="card-head">
+              <div>
+                <div class="card-title"><span class="title-icon">☀</span>Daily brief</div>
+                <p class="card-subtitle">A private overview prepared on this device.</p>
+              </div>
+            </div>
+            <div class="section-content"><div id="brief" class="brief-text">Get a concise overview of your local workspace.</div></div>
+            <div class="brief-actions"><button class="small-button" id="briefButton" type="button">Prepare brief</button></div>
+          </section>
           <section class="card" id="approvals">
             <div class="card-head">
               <div>
@@ -330,8 +363,8 @@ function addMessage(role,text){
 }
 async function send(){
   const input=byId("msg"),button=byId("sendButton"),text=input.value.trim();if(!text)return;
-  input.value="";input.disabled=true;button.disabled=true;addMessage("You",text);
-  const waiting=document.createElement("div");waiting.className="message";waiting.textContent="Thinking…";byId("chat").appendChild(waiting);
+  input.value="";input.style.height="40px";input.disabled=true;button.disabled=true;addMessage("You",text);
+  const waiting=document.createElement("div");waiting.className="message thinking-dots";waiting.textContent="Thinking";waiting.setAttribute("aria-label","Ragnarok is thinking");byId("chat").appendChild(waiting);
   try{const r=await api("chat","POST",{text});waiting.remove();addMessage("Ragnarok",r.reply||r.error||"No response received.");await load()}
   catch(e){waiting.remove();addMessage("Ragnarok",`I couldn't complete that request: ${e.message}`);notify(`Chat failed: ${e.message}`,true)}
   finally{input.disabled=false;button.disabled=false;input.focus()}
@@ -343,11 +376,27 @@ async function act(id,action){try{const r=await api("approvals/"+encodeURICompon
 async function wipe(){if(prompt("Type WIPE to permanently erase all memory")!=="WIPE")return;try{await api("wipe","POST",{confirm:"WIPE"});notify("All memory was erased.");await load()}catch(e){notify(`Couldn't wipe memory: ${e.message}`,true)}}
 async function exp(){try{const m=await api("memory");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:"application/json"}));a.download="ragnarok-memory.json";a.click();URL.revokeObjectURL(a.href);notify("Memory export downloaded.")}catch(e){notify(`Export failed: ${e.message}`,true)}}
 byId("chatForm").addEventListener("submit",e=>{e.preventDefault();send()});
+byId("msg").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}
+  if(e.key==="Enter"&&e.shiftKey)return;
+});
+byId("msg").addEventListener("input",e=>{e.target.style.height="40px";e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"});
+document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{
+  const input=byId("msg");input.value=button.dataset.prompt;input.dispatchEvent(new Event("input"));send();
+}));
 byId("newf").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addf()}});
 byId("today").textContent=new Intl.DateTimeFormat(undefined,{weekday:"long",month:"long",day:"numeric"}).format(new Date());
 document.querySelectorAll(".nav a").forEach(link=>link.addEventListener("click",()=>{
   document.querySelectorAll(".nav a").forEach(item=>item.classList.remove("active"));link.classList.add("active");
 }));
+async function loadBrief(){
+  const button=byId("briefButton");
+  button.disabled=true;button.textContent="Preparing…";byId("brief").textContent="Asking your local model…";
+  try{const b=await api("brief");byId("brief").textContent=b.text||"No brief is available yet."}
+  catch(e){byId("brief").textContent="The local brief could not be prepared.";notify(`Brief unavailable: ${e.message}`,true)}
+  finally{button.disabled=false;button.textContent="Refresh brief"}
+}
+byId("briefButton").addEventListener("click",loadBrief);
 load();setInterval(load,15000);
 </script>
 </body>

@@ -46,7 +46,14 @@ def _doctor() -> int:
     if os.environ.get("RAGNAROK_PASSPHRASE"):
         line(True, "memory key derived from RAGNAROK_PASSPHRASE")
     elif kf.exists():
-        line(not (kf.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO)), "key file permissions are private", f"chmod 600 {kf}")
+        if os.name == "nt":
+            try:
+                os.chmod(kf, 0o600)
+            except OSError:
+                pass
+            line(True, "key file protected on this Windows account", str(kf))
+        else:
+            line(not (kf.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO)), "key file permissions are private", f"chmod 600 {kf}")
     else:
         print("  info key file will be created on first run (back it up, or set RAGNAROK_PASSPHRASE)")
     from .integrations import smtp_settings

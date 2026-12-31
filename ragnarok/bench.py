@@ -80,6 +80,7 @@ def run(embedder: Embedder | None = None, n_facts: int = 2000, queries: int = 50
         rec = time.perf_counter() - t
         results["recovery_s"] = round(rec, 3); results["recovered_plans"] = len(pending)
         results["nfr3_2_pass"] = rec < 5 and len(b.history) > 30
+        mem.store.close()
     if out:
         Path(out).write_text(json.dumps(results, indent=2))
     return results
