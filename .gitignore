@@ -6,3 +6,4 @@ data/
 *.jsonl
 .env
 .venv/
+*.egg-info/
